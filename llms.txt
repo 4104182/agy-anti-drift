@@ -1,0 +1,38 @@
+# agy-anti-drift
+
+> Zero-dependency Antigravity CLI (AGY) plugin in Python 3.10+ stdlib that stops silent black-box stalls, SSE EOF retry storms, and XHigh premise drift via three stateful lifecycle hooks (`PostToolUse`, `PreInvocation`, `PreToolUse`), a 14-line shipped rulebook (`rules/AGENTS.md`), and a native `statusLine` monitor.
+
+## Contributor entry points
+
+- [README.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/README.md): Overview, empirical motivation (981 sessions), architecture diagram, Quick Start, A/B replay benchmarks, and AI contributor rules.
+- [CONTRIBUTING.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/CONTRIBUTING.md): Full repo contributor guide for coding agents and humans (repo map, 1-command verification oracle, 9 hard invariants, PR checklist).
+- [CLAUDE.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/CLAUDE.md): Compact root pointer to `CONTRIBUTING.md` (note: do not add root `AGENTS.md`, which fails `agy plugin validate --strict`).
+- [Open agent-ready issues](https://github.com/UnknownObject777/agy-anti-drift/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready): Atomic, self-contained tasks with deterministic acceptance criteria:
+  - [#1 SVG plugin logo (assets/logo.svg)](https://github.com/UnknownObject777/agy-anti-drift/issues/1)
+  - [#2 Telemetry summary CLI (watchdog.py report)](https://github.com/UnknownObject777/agy-anti-drift/issues/2)
+  - [#3 Per-project config file (.agy-anti-drift.json)](https://github.com/UnknownObject777/agy-anti-drift/issues/3)
+  - [#4 OpenHands Signatures 4 & 5 + 4 replay scenarios](https://github.com/UnknownObject777/agy-anti-drift/issues/4)
+  - [#5 Windows/macOS path auto-discovery](https://github.com/UnknownObject777/agy-anti-drift/issues/5)
+  - [#6 Live A/B --isolate-rules mode & paired stats](https://github.com/UnknownObject777/agy-anti-drift/issues/6)
+
+## Core implementation
+
+- [scripts/watchdog.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/scripts/watchdog.py): Stateful watchdog hook engine (`post-tool`, `pre-invocation`, `pre-tool`) and CLI helpers (`status`, `reset`).
+- [scripts/statusline.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/scripts/statusline.py): Native AGY `statusLine` script joining watchdog session state with the last 64 KB of `cli-*.log` for EOF and `DEADLINE_EXCEEDED` alerts.
+- [plugin.json](https://github.com/UnknownObject777/agy-anti-drift/blob/main/plugin.json): AGY plugin manifest.
+- [hooks.json](https://github.com/UnknownObject777/agy-anti-drift/blob/main/hooks.json): AGY lifecycle hook wiring (`PostToolUse`, `PreInvocation`, `PreToolUse`; `Stop` intentionally unhooked).
+- [rules/AGENTS.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/rules/AGENTS.md): Shipped end-user anti-drift rulebook (14 lines; hard cap 25 lines).
+
+## Tests, benchmarks, and reference docs
+
+- [tests/test_watchdog.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/tests/test_watchdog.py): 29 stdlib unit tests verifying strict AGY camelCase `protojson`, fail-open exit `0`, turn-0 AFK reset, TDD immunity, escape-hatch tools, CLI subcommands, and `statusline.py`.
+- [tests/ab_benchmark.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/tests/ab_benchmark.py): Deterministic 12-scenario paired replay A/B benchmark (`--mode replay`, `--json-only`) and opt-in headless live runner (`--mode live`).
+- [docs/scenarios.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/docs/scenarios.md): 13-archetype MECE scenario matrix, three verified operational blind spots, and verified AGY hook I/O contracts.
+
+## Local verification oracle
+
+```bash
+python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay
+```
+
+Hard CI gates: Python 3.10+ stdlib only, exit `0` fail-open hooks, strict camelCase `protojson`, `rules/AGENTS.md <= 25` lines, no root `AGENTS.md`/`GEMINI.md` (`agy plugin validate --strict .`), replay Arm B `drift_recall == 1.0` and `healthy_fpr == 0.0`.

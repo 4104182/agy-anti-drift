@@ -524,19 +524,15 @@ def handle_pre_invocation(payload, state_dir, mode, now):
     transcript_path = str(payload.get("transcriptPath") or payload.get("transcript_path") or "")
 
     # Never inject on turn 0 (avoids colliding with turn-0 hooks such as agy-fast / claude-note / unslop-zh).
+    # Reset the silence timer and per-turn silent tool counter at the start of a brand-new user turn
+    # so human AFK idle time between prompts never triggers a false silence nudge on the next turn.
     if invocation_num == 0:
-        if transcript_path and os.path.isfile(spath):
+        if os.path.isfile(spath):
             state = load_state(spath, now)
-            if maybe_reset_on_visible(
-                state,
-                transcript_path,
-                state_dir=state_dir,
-                conv_id=conv_id,
-                mode=mode,
-                now=now,
-                allow_user_turn_reset=True,
-            ):
-                save_state(spath, state)
+            state["last_visible_ts"] = now
+            state["tools_since_visible"] = 0
+            state["updated_ts"] = now
+            save_state(spath, state)
         return {}
 
     if not os.path.isfile(spath):

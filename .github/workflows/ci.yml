@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Compile Python sources and verify manifests
+        run: |
+          python3 -m py_compile scripts/watchdog.py scripts/statusline.py tests/test_watchdog.py tests/ab_benchmark.py
+          python3 -c '
+          import json, pathlib
+          for manifest in ("plugin.json", "hooks.json"):
+              json.loads(pathlib.Path(manifest).read_text(encoding="utf-8"))
+          for forbidden in ("AGENTS.md", "GEMINI.md"):
+              assert not pathlib.Path(forbidden).exists(), f"Root {forbidden} breaks strict AGY plugin validation; keep contributor docs in CONTRIBUTING.md"
+          rule_lines = pathlib.Path("rules/AGENTS.md").read_text(encoding="utf-8").splitlines()
+          assert len(rule_lines) <= 25, f"rules/AGENTS.md exceeds 25 lines: {len(rule_lines)}"
+          print(f"manifests valid; rules/AGENTS.md={len(rule_lines)} lines")
+          '
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run deterministic replay A/B benchmark oracle
+        run: |
+          python3 tests/ab_benchmark.py --mode replay --json-only | python3 -c '
+          import json, sys
+          report = json.load(sys.stdin)
+          arm_b = report["arm_b"]
+          drift_caught = arm_b["drift_caught"]
+          drift_total = arm_b["drift_total"]
+          healthy_fp = arm_b["healthy_fp_any"]
+          healthy_total = arm_b["healthy_total"]
+          saved_pct = report["delta"]["wasted_steps_saved_pct"]
+          assert drift_total > 0 and healthy_total > 0, arm_b
+          drift_recall = drift_caught / drift_total
+          healthy_fpr = healthy_fp / healthy_total
+          print(
+              f"replay oracle: drift_recall={drift_recall:.3f} ({drift_caught}/{drift_total}), "
+              f"healthy_fpr={healthy_fpr:.3f} ({healthy_fp}/{healthy_total}), "
+              f"wasted_saved={saved_pct}%"
+          )
+          assert drift_recall == 1.0, f"Expected drift_recall == 1.0, got {drift_recall}: {arm_b}"
+          assert healthy_fpr == 0.0, f"Expected healthy_fpr == 0.0, got {healthy_fpr}: {arm_b}"
+          '

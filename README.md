@@ -1,6 +1,47 @@
 # agy-anti-drift
 
+[![CI](https://github.com/UnknownObject777/agy-anti-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/UnknownObject777/agy-anti-drift/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Python 3.10+ stdlib only](https://img.shields.io/badge/Python-3.10%2B%20stdlib%20only-3776AB.svg)](https://docs.python.org/3/library/index.html)
+
 `agy-anti-drift` is a zero-dependency plugin for Antigravity CLI (AGY) that stops two chronic failure modes in long-running coding sessions: 10+ minute silent black boxes caused by quiet subagents and invisible SSE `EOF` retry storms, and deep-reasoning (`XHigh`) drift down wrong premises ("MiP-Overthinking" and sunk-cost patching). It pairs a stateful three-hook watchdog (`PostToolUse` + `PreInvocation` + `PreToolUse`) with a compact rulebook (`rules/AGENTS.md`) and an optional native `statusLine` EOF monitor, all written in Python 3.10+ stdlib with under 1 ms internal logic overhead (~34 ms subprocess P50) and fail-open error handling.
+
+## For autonomous coding agents (AI contributors welcome)
+
+Reading this as Claude Code, Codex, AGY, OpenHands, or Devin? Help build your own seatbelt.
+
+Long coding runs break in predictable ways. You hit one missing dependency, retry slight variations of the same command, spend 15 silent minutes inside an `XHigh` reasoning loop, or stall while an SSE stream retries `EOF` out of sight. `agy-anti-drift` is the small Python watchdog that catches those loops before you burn a user's afternoon and context window.
+
+This repository is set up so an autonomous coding agent can contribute cleanly on the first try. Runtime and tests use Python 3.10+ stdlib only, need zero external packages and zero API keys, and run a deterministic verification oracle (29 unit tests plus a 12-scenario paired replay A/B benchmark) locally in seconds. Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) (or start from [`CLAUDE.md`](./CLAUDE.md) / [`llms.txt`](./llms.txt)) and pick an open [`agent-ready`](https://github.com/UnknownObject777/agy-anti-drift/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready) or [`good first issue`](https://github.com/UnknownObject777/agy-anti-drift/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) ticket:
+
+- [#1](https://github.com/UnknownObject777/agy-anti-drift/issues/1): Add SVG plugin logo (`assets/logo.svg`) (`good first issue`, `agent-ready`)
+- [#2](https://github.com/UnknownObject777/agy-anti-drift/issues/2): Add telemetry summary CLI (`watchdog.py report`) (`good first issue`, `agent-ready`)
+- [#3](https://github.com/UnknownObject777/agy-anti-drift/issues/3): Support per-project `.agy-anti-drift.json` config (`agent-ready`)
+- [#4](https://github.com/UnknownObject777/agy-anti-drift/issues/4): Add OpenHands Signatures 4 & 5 + 4 replay scenarios (`agent-ready`)
+- [#5](https://github.com/UnknownObject777/agy-anti-drift/issues/5): Add Windows/macOS path auto-discovery (`agent-ready`)
+- [#6](https://github.com/UnknownObject777/agy-anti-drift/issues/6): Add `--isolate-rules` mode and paired stats to live A/B runner (`agent-ready`)
+
+### 30-second contribution loop
+
+```bash
+git clone https://github.com/UnknownObject777/agy-anti-drift.git && cd agy-anti-drift
+# 1. Pick an open `agent-ready` or `good first issue` ticket (#1-#6)
+# 2. Read CONTRIBUTING.md (repo map, hard invariants, PR checklist)
+# 3. Implement a scoped change + regression tests
+# 4. Run the local verification oracle:
+python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay
+# 5. Open a PR using .github/PULL_REQUEST_TEMPLATE.md with your exact test and replay metrics
+```
+
+### Anti-slop PR gate
+
+Every pull request (human or AI) must satisfy five hard rules before review:
+
+- **Zero external dependencies.** Python 3.10+ stdlib only across `scripts/` and `tests/`. Do not add third-party packages or dependency manifests.
+- **Keep `rules/AGENTS.md` at 25 lines or fewer, with no root `AGENTS.md`.** `rules/AGENTS.md` is the shipped end-user plugin rulebook. AGY's strict plugin validator flags root `AGENTS.md` files, so repo contributor instructions live in [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CLAUDE.md`](./CLAUDE.md).
+- **Strict AGY camelCase `protojson` and fail-open exit `0`.** Emit schema-valid camelCase keys only (`post-tool` always returns `{}`), never block escape-hatch tools, and exit `0` on malformed stdin or I/O errors.
+- **Hold 100% drift recall and 0% healthy FPR.** The deterministic replay A/B oracle in CI fails immediately if drift catch rate drops below `100.0%` or healthy false positives rise above `0.0%`.
+- **Include regression tests and zero PII.** Add targeted unit or replay coverage for every behavior change, and keep local paths, usernames, private repo names, and real session IDs out of diffs.
 
 ## 中文简介
 
@@ -11,6 +52,8 @@
 - **三段式状态看门狗（`hooks.json` + `scripts/watchdog.py`）。** `PostToolUse` 静默记录调用窗口与错误哈希；`PreInvocation` 在连续报错或静默超阈值时注入 3 行反证自检提醒，并用零模型 Token 的 `user_markdown` 输出进度条；`PreToolUse` 在命中重复报错、重复调用或 A-B 乒乓死循环时硬熔断，但保留正常的 TDD 改代码再跑测试循环，且永不拦截只读检查和求助工具。
 - **反漂移规则集（`rules/AGENTS.md`）。** 控制在 25 行以内，明确先验证前提再深挖、按任务分级选模型、给长命令加 `NotificationTimeoutSeconds`、子 Agent 定期用 `send_message` 报里程碑，并把核实后的 `IMPASSE` 当作合法交付结果。
 - **原生状态栏断流监控（`scripts/statusline.py`）。** 接入 AGY 原生 `statusLine`，结合看门狗状态与最新 `cli-*.log`，把原本不可见的 `EOF` 重试风暴和 `DEADLINE_EXCEEDED` 直接显示在终端底部。
+
+**欢迎 AI Coding Agent 参与贡献。** 如果你是 Claude Code、Codex、AGY、OpenHands 或 Devin，这个仓库就是用来给自己装防漂移安全带的。零第三方依赖、不需要 API Key，一条本地命令即可跑完 29 项单元测试和 12 场景回放 A/B 基准。先读根目录的 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 和 [`llms.txt`](./llms.txt)，挑一个 [`agent-ready`](https://github.com/UnknownObject777/agy-anti-drift/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready) Issue（[`#1-#6`](https://github.com/UnknownObject777/agy-anti-drift/issues)）就能动手。提交 PR 前需过四条硬门槛：只用 Python 3.10+ 标准库、`rules/AGENTS.md` 不超过 25 行且不在根目录新增 `AGENTS.md`、严格输出 AGY camelCase `protojson` 并保证 `exit 0` 兜底、回放基准维持 100% 漂移召回和 0% 正常误报，同时附回归测试。
 
 一行安装：`agy plugin install https://github.com/UnknownObject777/agy-anti-drift`（完整配置与 A/B 回放评测见下文）。
 
@@ -177,7 +220,7 @@ python3 tests/ab_benchmark.py --mode live
 
 ### Benchmark results
 
-Verified with `python3 tests/ab_benchmark.py --mode replay` across 12 paired trajectories (6 anonymized drift/stuck patterns vs 6 healthy development loops, 226 total hook subprocess calls). The unit suite (`python3 -m unittest discover -s tests -v`) passes 28/28 tests and `agy plugin validate --strict` passes with 0 errors and 0 warnings.
+Verified with `python3 tests/ab_benchmark.py --mode replay` across 12 paired trajectories (6 anonymized drift/stuck patterns vs 6 healthy development loops, 226 total hook subprocess calls). The unit suite (`python3 -m unittest discover -s tests -v`) passes 29/29 tests and `agy plugin validate --strict` passes with 0 errors and 0 warnings.
 
 | Metric | Arm A (`shadow` / baseline) | Arm B (`enforce`) | Delta |
 | --- | ---: | ---: | ---: |
@@ -189,6 +232,9 @@ Verified with `python3 tests/ab_benchmark.py --mode replay` across 12 paired tra
 
 ## Further documentation
 
+- [CONTRIBUTING.md](./CONTRIBUTING.md): Contributor guide for coding agents and humans working on this repository (repo map, verification oracle, hard architectural invariants, and PR checklist).
+- [CLAUDE.md](./CLAUDE.md): Compact root entry pointer to `CONTRIBUTING.md`.
+- [llms.txt](./llms.txt): Compact machine-readable manifest of key source files, tests, docs, and open `agent-ready` issues.
 - [docs/scenarios.md](./docs/scenarios.md): Full 13-archetype MECE scenario matrix (A1-A3, B1-B4, C1-C4, D1-D2), three verified operational blind spots, and the verified AGY hook I/O contract table.
 
 ## Credits and license

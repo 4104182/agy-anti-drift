@@ -421,6 +421,41 @@ class TestTurnZeroAndSoftTrip(WatchdogTestBase):
         self.assertIn("user_markdown", sm["metadata"])
         self.assertTrue(sm["metadata"]["user_markdown"].strip())
 
+    def test_invocation_num_zero_resets_afk_silence_gap_on_new_user_turn(self) -> None:
+        """Start of a new user turn (invocationNum==0) resets AFK silence clock and silent tool counter."""
+        # Turn 1 ran tools and finished ~1 hour ago (user then stepped away AFK).
+        for i in range(3):
+            self.post_tool("read_file", {"Path": f"/tmp/prev_{i}.py"})
+        self.append_visible_transcript("Finished previous turn.", offset_sec=-3651.0)
+        state = self.read_session()
+        state["last_visible_ts"] = time.time() - 3651.0
+        state["tools_since_visible"] = 3
+        self.write_session(state)
+
+        # Turn 2 begins: PreInvocation(invocationNum=0) must return {} and reset silence state.
+        before_reset = time.time()
+        self.assertEqual(self.pre_invocation(invocation_num=0), {})
+        after = self.read_session()
+        self.assertEqual(
+            after["tools_since_visible"],
+            0,
+            f"tools_since_visible must reset to 0 on new user turn, got {after['tools_since_visible']}",
+        )
+        self.assertGreaterEqual(
+            after["last_visible_ts"],
+            before_reset - 1.0,
+            f"last_visible_ts must reset to ~now on new user turn, got {after['last_visible_ts']}",
+        )
+
+        # Subsequent tools in Turn 2 must NOT inherit the 3651s AFK gap as a false silence nudge.
+        self.post_tool("read_file", {"Path": "/tmp/new_turn_1.py"})
+        self.post_tool("read_file", {"Path": "/tmp/new_turn_2.py"})
+        self.assertEqual(
+            self.pre_invocation(invocation_num=1),
+            {},
+            "Human AFK gap between user turns must not trigger a false silent nudge on Turn 2",
+        )
+
     def test_custom_threshold_env_overrides(self) -> None:
         env = {"AGY_DRIFT_SOFT_TOOLS": "3", "AGY_DRIFT_HARD_REPEATS": "3"}
         for i in range(2):
