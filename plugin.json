@@ -1,0 +1,27 @@
+{
+  "name": "agy-anti-drift",
+  "displayName": "AGY Anti-Drift",
+  "version": "0.1.0",
+  "description": "Stateful anti-drift watchdog hooks (PostToolUse, PreInvocation, PreToolUse), compact AGY-native anti-drift rulebook, and statusLine EOF/silence/subagent monitor for Antigravity CLI.",
+  "author": {
+    "name": "UnknownObject777",
+    "url": "https://github.com/UnknownObject777"
+  },
+  "homepage": "https://github.com/UnknownObject777/agy-anti-drift",
+  "repository": "https://github.com/UnknownObject777/agy-anti-drift",
+  "license": "MIT",
+  "keywords": [
+    "anti-drift",
+    "watchdog",
+    "hooks",
+    "statusline",
+    "loop-breaker",
+    "observability",
+    "reliability"
+  ],
+  "suggestedPrompts": [
+    "Show the current agy-anti-drift watchdog session status and telemetry summary",
+    "Switch agy-anti-drift between shadow and enforce mode for an A/B run",
+    "Reset the agy-anti-drift watchdog counters for the current conversation"
+  ]
+}
