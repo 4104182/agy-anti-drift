@@ -26,7 +26,7 @@ jobs:
 
       - name: Compile Python sources and verify manifests
         run: |
-          python3 -m py_compile scripts/watchdog.py scripts/statusline.py tests/test_watchdog.py tests/ab_benchmark.py
+          python3 -m py_compile scripts/watchdog.py scripts/statusline.py scripts/contribute.py tests/test_watchdog.py tests/ab_benchmark.py
           python3 -c '
           import json, pathlib
           for manifest in ("plugin.json", "hooks.json"):

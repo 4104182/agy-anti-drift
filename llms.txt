@@ -19,15 +19,28 @@
 
 - [scripts/watchdog.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/scripts/watchdog.py): Stateful watchdog hook engine (`post-tool`, `pre-invocation`, `pre-tool`) and CLI helpers (`status`, `reset`).
 - [scripts/statusline.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/scripts/statusline.py): Native AGY `statusLine` script joining watchdog session state with the last 64 KB of `cli-*.log` for EOF and `DEADLINE_EXCEEDED` alerts.
+- [scripts/contribute.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/scripts/contribute.py): Privacy-first, dry-run-by-default helper (`collect --json` emitting `suggested_title`, `labels`, `scrubbed_body`, `replay_skeleton`, `dedupe_query`; `check-pii`; `file-issue` with non-bypassable internal PII refuse-gate).
+- [skills/anti-drift-contribute/SKILL.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/skills/anti-drift-contribute/SKILL.md): Bundled AGY skill (`/anti-drift-contribute`) supporting both human-in-the-loop (default) and pre-authorized autonomous agent Issue/PR flows with mandatory duplicate checks.
 - [plugin.json](https://github.com/UnknownObject777/agy-anti-drift/blob/main/plugin.json): AGY plugin manifest.
 - [hooks.json](https://github.com/UnknownObject777/agy-anti-drift/blob/main/hooks.json): AGY lifecycle hook wiring (`PostToolUse`, `PreInvocation`, `PreToolUse`; `Stop` intentionally unhooked).
 - [rules/AGENTS.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/rules/AGENTS.md): Shipped end-user anti-drift rulebook (14 lines; hard cap 25 lines).
 
 ## Tests, benchmarks, and reference docs
 
-- [tests/test_watchdog.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/tests/test_watchdog.py): 29 stdlib unit tests verifying strict AGY camelCase `protojson`, fail-open exit `0`, turn-0 AFK reset, TDD immunity, escape-hatch tools, CLI subcommands, and `statusline.py`.
+- [tests/test_watchdog.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/tests/test_watchdog.py): 33 stdlib unit tests verifying strict AGY camelCase `protojson`, fail-open exit `0`, turn-0 AFK reset, TDD immunity, escape-hatch tools, CLI subcommands, `statusline.py`, and `contribute.py`.
 - [tests/ab_benchmark.py](https://github.com/UnknownObject777/agy-anti-drift/blob/main/tests/ab_benchmark.py): Deterministic 12-scenario paired replay A/B benchmark (`--mode replay`, `--json-only`) and opt-in headless live runner (`--mode live`).
 - [docs/scenarios.md](https://github.com/UnknownObject777/agy-anti-drift/blob/main/docs/scenarios.md): 13-archetype MECE scenario matrix, three verified operational blind spots, and verified AGY hook I/O contracts.
+
+## Agent self-install
+
+```bash
+# AGY native plugin install
+agy plugin install https://github.com/UnknownObject777/agy-anti-drift
+
+# Standalone CLI agents (Claude Code, Codex, OpenHands, Devin, zero deps)
+git clone https://github.com/UnknownObject777/agy-anti-drift.git ~/.local/share/agy-anti-drift
+python3 ~/.local/share/agy-anti-drift/scripts/watchdog.py status
+```
 
 ## Local verification oracle
 

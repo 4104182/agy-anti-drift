@@ -18,7 +18,7 @@ python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode
 Also run syntax compilation, manifest checks, and the strict CI replay assertion:
 
 ```bash
-python3 -m py_compile scripts/watchdog.py scripts/statusline.py tests/test_watchdog.py tests/ab_benchmark.py
+python3 -m py_compile scripts/watchdog.py scripts/statusline.py scripts/contribute.py tests/test_watchdog.py tests/ab_benchmark.py
 python3 tests/ab_benchmark.py --mode replay --json-only | python3 -c '
 import json, sys
 b = json.load(sys.stdin)["arm_b"]
@@ -48,7 +48,9 @@ Read only the files relevant to your task branch:
 | `rules/AGENTS.md` | Shipped end-user anti-drift protocol (14 lines; hard cap <= 25 lines) | Editing end-user agent protocol rules |
 | `scripts/watchdog.py` | Stateful hook engine (`post-tool`, `pre-invocation`, `pre-tool`) and CLI (`status`, `reset`) | Changing loop signatures, thresholds, transcript scanning, state I/O, or telemetry |
 | `scripts/statusline.py` | Optional native AGY `statusLine` renderer (watchdog state + tail of latest `cli-*.log`) | Changing status bar formatting, log patterns, or cross-platform paths |
-| `tests/test_watchdog.py` | 29 stdlib `unittest` cases covering `protojson`, fail-open safety, turn-0 AFK reset, TDD immunity, escape hatches, CLI, and `statusline.py` | Adding regression tests for any script change |
+| `scripts/contribute.py` | Opt-in, dry-run-by-default PII scrubber (`collect`, `check-pii`, `file-issue`) | Changing scrubbing rules, anonymized replay export, or issue-filing safety checks |
+| `skills/anti-drift-contribute/SKILL.md` | Bundled AGY skill guiding users through anonymized upstream issue or fix PR submission | Changing the opt-in upstream feedback or self-fix workflow |
+| `tests/test_watchdog.py` | 33 stdlib `unittest` cases covering `protojson`, fail-open safety, turn-0 AFK reset, TDD immunity, escape hatches, CLI, `statusline.py`, and `contribute.py` | Adding regression tests for any script change |
 | `tests/ab_benchmark.py` | 12-scenario deterministic replay A/B benchmark (`--mode replay`, `--json-only`) and opt-in live `agy -p` runner (`--mode live`) | Adding replay trajectories or extending live A/B evaluation |
 | `docs/scenarios.md` | 13-archetype MECE scenario matrix, operational blind spots, and verified AGY hook `protojson` contracts | Adding hook outputs, loop detectors, or documenting platform behavior |
 | `CLAUDE.md` | Compact root pointer to this guide for Claude Code | Changing top-level verification commands or hard invariants |
@@ -70,7 +72,7 @@ Every change must preserve all nine invariants below:
 5. **TDD distinct-edit immunity.** Preserve `_has_tdd_progress` and the distinct-`EDIT_TOOLS` `args_hash` check in `detect_hard_loop`. Legitimate `edit_file -> test` loops (both changing errors and bare `exit status 1` with distinct edits) must remain allowed, while revert oscillations (`edit A -> test -> edit B -> test -> edit A -> test`) must remain blocked.
 6. **Atomic state persistence and mode parity.** Persist session JSON via temp file + `os.replace` (`0o600`). In `AGY_ANTI_DRIFT_MODE=shadow`, run the full state machine and append telemetry while returning `{}`. In `AGY_ANTI_DRIFT_OFF=1`, short-circuit immediately to `{}` with zero state mutation.
 7. **Strict plugin packaging hygiene.** Keep `rules/AGENTS.md` at 25 lines or fewer, and never place `AGENTS.md` or `GEMINI.md` at the repo root (`agy plugin validate --strict .` must pass with 0 warnings). Read `docs/scenarios.md` before changing hook schemas or adding loop signatures.
-8. **Zero PII or local machine leakage.** Commit only synthetic test fixtures and anonymized failure patterns. Exclude local filesystem paths, usernames, real conversation UUIDs, private repo names, credentials, and raw user transcripts.
+8. **Zero PII, zero silent exfiltration.** Commit only synthetic test fixtures and anonymized failure patterns. Exclude local filesystem paths, usernames, real conversation UUIDs, private repo names, credentials, and raw user transcripts. Hooks must never make network calls or invoke `gh`; `scripts/contribute.py file-issue` must default to `--dry-run`, require explicit `--confirm`, and abort on any `check-pii` finding.
 9. **Replay oracle floor.** Never regress `tests/ab_benchmark.py --mode replay`: Arm B must hold `drift_recall == 1.0` (`100.0%`) and `healthy_fpr == 0.0` (`0.0%`).
 
 ## Open `agent-ready` starter issues

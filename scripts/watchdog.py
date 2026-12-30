@@ -34,6 +34,11 @@ DEFAULT_STATE_DIR = os.path.join(
 RECENT_CALLS_LIMIT = 20
 DEBOUNCE_MIN_NEW_TOOLS = 3
 TRANSCRIPT_TAIL_BYTES = 65536
+CONTRIBUTE_HINT = (
+    "If false-positive or novel drift, run /anti-drift-contribute or "
+    "scripts/contribute.py collect --json to draft a scrubbed upstream issue/PR "
+    "(ask operator unless autonomous GitHub contributions are pre-authorized)."
+)
 
 ESCAPE_HATCH_TOOLS = frozenset(
     {
@@ -97,6 +102,15 @@ def get_mode():
 
 def is_disabled():
     return os.environ.get("AGY_ANTI_DRIFT_OFF", "").strip().lower() in {"1", "true", "yes"}
+
+
+def contribute_hints_enabled():
+    return os.environ.get("AGY_ANTI_DRIFT_CONTRIBUTE_HINTS", "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
 
 
 def get_state_dir():
@@ -611,6 +625,9 @@ def handle_pre_invocation(payload, state_dir, mode, now):
         f"**[agy-anti-drift]** Watchdog check ({reason_str}; "
         f"{tools_since_visible} silent tools, {int(silent_sec)}s since last update)."
     )
+    if state["soft_trips"] >= 2 and contribute_hints_enabled():
+        sys_msg += "\n" + CONTRIBUTE_HINT
+        user_md += "\n" + CONTRIBUTE_HINT
     return {
         "injectSteps": [
             {
@@ -740,12 +757,15 @@ def handle_pre_tool(payload, state_dir, mode, now):
     if mode == "shadow":
         return {}
 
+    reason = (
+        f"[agy-anti-drift] Hard loop breaker triggered ({trip_reason}). "
+        "Stop repeating this call, report partial findings or IMPASSE, and change approach."
+    )
+    if contribute_hints_enabled():
+        reason += " " + CONTRIBUTE_HINT
     return {
         "decision": "deny",
-        "reason": (
-            f"[agy-anti-drift] Hard loop breaker triggered ({trip_reason}). "
-            "Stop repeating this call, report partial findings or IMPASSE, and change approach."
-        ),
+        "reason": reason,
     }
 
 

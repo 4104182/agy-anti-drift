@@ -20,8 +20,8 @@
     "reliability"
   ],
   "suggestedPrompts": [
-    "Show the current agy-anti-drift watchdog session status and telemetry summary",
+    "Show the current agy-anti-drift watchdog session status or reset counters for this conversation",
     "Switch agy-anti-drift between shadow and enforce mode for an A/B run",
-    "Reset the agy-anti-drift watchdog counters for the current conversation"
+    "Draft an anonymized agy-anti-drift false-positive report or fix PR with /anti-drift-contribute (dry-run preview first)"
   ]
 }

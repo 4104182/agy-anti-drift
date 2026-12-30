@@ -22,6 +22,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WATCHDOG_SCRIPT = REPO_ROOT / "scripts" / "watchdog.py"
 STATUSLINE_SCRIPT = REPO_ROOT / "scripts" / "statusline.py"
+CONTRIBUTE_SCRIPT = REPO_ROOT / "scripts" / "contribute.py"
 
 VALID_PRE_TOOL_KEYS = {"decision", "reason", "permissionOverrides", "overwrite"}
 VALID_PRE_TOOL_DECISIONS = {
@@ -1086,6 +1087,299 @@ class TestABBenchmarkCLI(WatchdogTestBase):
         self.assertEqual(data["mode"], "live")
         self.assertTrue(data["dry_run"])
         self.assertEqual(len(data["runs"]), 6)  # 3 micro-tasks x 2 arms
+
+
+class TestContributeAndHints(WatchdogTestBase):
+    """Privacy-first contribute.py PII scrubbing, dry-run gate, and opt-in watchdog hints."""
+
+    def _run_contribute(
+        self,
+        cli_args: list[str],
+        *,
+        env_extra: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        env = self.base_env(env_extra)
+        return subprocess.run(
+            [sys.executable, str(CONTRIBUTE_SCRIPT), *cli_args],
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+
+    def test_contribute_collect_scrubs_pii_and_builds_anonymized_replay_skeleton(self) -> None:
+        raw_uuid = "12345678-1234-5678-1234-567812345678"
+        unix_path = os.path.join("/", "home", "alice_dev", "private-repo", "app.py")
+        mac_path = os.path.join("/", "Users", "bob_eng", "secret", "run.py")
+        win_path = "C:\\Users\\carol_ops\\work\\config.ini"
+        fake_gh = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
+        fake_sk = "sk-" + "9876543210abcdefghijklmnop"
+
+        self.write_session(
+            {
+                "tool_count": 4,
+                "tools_since_visible": 4,
+                "last_visible_ts": 1700000000.0,
+                "last_nudge_ts": 0.0,
+                "last_nudge_tool_count": 0,
+                "recent_calls": [
+                    {
+                        "tool": "edit_file",
+                        "args_hash": "aabbccdd11223344",
+                        "err_hash": "",
+                        "ts": 1700000010.0,
+                    },
+                    {
+                        "tool": "run_command",
+                        "args_hash": "deadbeef55667788",
+                        "err_hash": "cafebabe99001122",
+                        "ts": 1700000022.5,
+                    },
+                ],
+                "consecutive_err_hash": "cafebabe99001122",
+                "consecutive_err_count": 2,
+                "soft_trips": 1,
+                "hard_trips": 1,
+                "updated_ts": 1700000030.0,
+            },
+            conv_id=raw_uuid,
+        )
+        ledger = self.state_dir / "watchdog_telemetry.jsonl"
+        ledger.write_text(
+            json.dumps(
+                {
+                    "ts": 1700000025.0,
+                    "event": "hard_block",
+                    "conversation_id": raw_uuid,
+                    "mode": "enforce",
+                    "reason": (
+                        f"3x error at {unix_path} {mac_path} {win_path} "
+                        f"alice@corp.internal {fake_gh} {fake_sk} conv={raw_uuid}"
+                    ),
+                    "tool": "run_command",
+                    "tool_count": 4,
+                    "silent_sec": 30.0,
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        # JSON collection exposes structured programmatic fields for autonomous agents
+        p_json = self._run_contribute(
+            ["collect", "--conv", raw_uuid, "--kind", "false-positive", "--json"]
+        )
+        self.assertEqual(p_json.returncode, 0, p_json.stderr)
+        bundle = json.loads(p_json.stdout)
+        self.assertTrue(bundle["session_found"])
+        self.assertTrue(bundle["session_hash"].startswith("conv_"))
+        for key in ("suggested_title", "labels", "scrubbed_body", "replay_skeleton", "dedupe_query"):
+            self.assertIn(key, bundle, f"collect --json missing required field {key!r}")
+        self.assertIn("false-positive", bundle["labels"])
+        self.assertIn("community-feedback", bundle["labels"])
+        self.assertIn("run_command", bundle["dedupe_query"])
+        self.assertIn("## Incident summary", bundle["scrubbed_body"])
+        self.assertNotIn(raw_uuid, p_json.stdout)
+        for secret in (unix_path, mac_path, win_path, "alice@corp.internal", fake_gh, fake_sk):
+            self.assertNotIn(secret, p_json.stdout)
+        steps = bundle["replay_skeleton"]["steps"]
+        self.assertEqual(len(steps), 2)
+        self.assertEqual(steps[0]["tool"], "edit_file")
+        self.assertEqual(steps[1]["tool"], "run_command")
+        self.assertEqual(steps[1]["dt_sec"], 12.5)
+        self.assertEqual(steps[1]["error"], "synthetic_error_cafebabe")
+
+        # Markdown collection passes check-pii with 0 findings
+        draft_path = self.tmp_path / "incident.md"
+        p_md = self._run_contribute(
+            ["collect", "--conv", raw_uuid, "--kind", "false-positive", "--output", str(draft_path)]
+        )
+        self.assertEqual(p_md.returncode, 0, p_md.stderr)
+        p_check = self._run_contribute(["check-pii", str(draft_path), "--json"])
+        self.assertEqual(p_check.returncode, 0, p_check.stdout + p_check.stderr)
+        check_res = json.loads(p_check.stdout)
+        self.assertTrue(check_res["clean"])
+        self.assertEqual(check_res["finding_count"], 0)
+
+    def test_contribute_check_pii_detects_paths_usernames_emails_tokens_and_passes_clean(self) -> None:
+        samples = [
+            ("unix_home_path", os.path.join("/", "home", "janedoe", "proj", "main.py")),
+            ("unix_home_path", os.path.join("/", "Users", "janedoe", "proj", "main.py")),
+            ("windows_user_path", "C:\\Users\\janedoe\\Documents\\repo\\a.py"),
+            ("email", "Contact developer@corp.internal for access"),
+            ("github_token", "token=ghp_" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6"),
+            ("api_key_sk", "OPENAI_KEY=sk-" + "abcdef1234567890abcdef1234"),
+            ("google_api_key", "key=AIza" + "SyB1234567890abcdefGHIJKLMN"),
+            ("raw_uuid", "session 11111111-2222-3333-4444-555555555555 stalled"),
+            ("local_username", "owned by customdev99 in local build"),
+        ]
+        for expected_cat, text in samples:
+            with self.subTest(category=expected_cat):
+                f = self.tmp_path / f"dirty_{expected_cat}.md"
+                f.write_text(text + "\n", encoding="utf-8")
+                proc = self._run_contribute(
+                    ["check-pii", str(f), "--json"],
+                    env_extra={"USER": "customdev99"},
+                )
+                self.assertEqual(proc.returncode, 1, f"Expected PII failure for {expected_cat}: {proc.stdout}")
+                data = json.loads(proc.stdout)
+                cats = {item["category"] for item in data["findings"]}
+                self.assertIn(expected_cat, cats, f"Missing {expected_cat} in {cats}")
+
+        clean_file = self.tmp_path / "clean.md"
+        clean_file.write_text(
+            "## Incident summary\n\n- Session hash: `conv_a1b2c3d4`\n- Tool: `run_command` (`deadbeef`)\n",
+            encoding="utf-8",
+        )
+        p_ok = self._run_contribute(["check-pii", str(clean_file)], env_extra={"USER": "customdev99"})
+        self.assertEqual(p_ok.returncode, 0, p_ok.stdout + p_ok.stderr)
+
+    def test_contribute_file_issue_defaults_to_dry_run_and_blocks_pii(self) -> None:
+        # Install a fake `gh` shim to prove dry-run NEVER invokes gh and --confirm passes exact args.
+        fake_bin = self.tmp_path / "fake_bin"
+        fake_bin.mkdir()
+        sentinel = self.tmp_path / "gh_invoked.json"
+        gh_shim = fake_bin / "gh"
+        gh_shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            f"pathlib.Path({str(sentinel)!r}).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+            "print('https://github.com/UnknownObject777/agy-anti-drift/issues/999')\n",
+            encoding="utf-8",
+        )
+        gh_shim.chmod(0o755)
+        path_env = {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}
+
+        clean_body = self.tmp_path / "clean_body.md"
+        clean_body.write_text(
+            "## Incident summary\n\nAnonymized false positive on `edit_file` cycle.\n",
+            encoding="utf-8",
+        )
+
+        # 1. Default invocation is dry-run: exits 0, previews command, NEVER invokes gh.
+        p_dry = self._run_contribute(
+            [
+                "file-issue",
+                "--title",
+                "False positive on distinct refactor cycle",
+                "--body-file",
+                str(clean_body),
+                "--label",
+                "community-feedback",
+                "--label",
+                "false-positive",
+            ],
+            env_extra=path_env,
+        )
+        self.assertEqual(p_dry.returncode, 0, p_dry.stderr)
+        self.assertIn("DRY RUN", p_dry.stdout)
+        self.assertFalse(sentinel.exists(), "Dry-run must NEVER invoke `gh`")
+
+        # 2. Dirty body OR dirty title containing a token/path is blocked even with --confirm.
+        dirty_body = self.tmp_path / "dirty_body.md"
+        dirty_body.write_text(
+            "Leaked token ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6\n",
+            encoding="utf-8",
+        )
+        p_blocked = self._run_contribute(
+            [
+                "file-issue",
+                "--title",
+                "Dirty report",
+                "--body-file",
+                str(dirty_body),
+                "--confirm",
+            ],
+            env_extra=path_env,
+        )
+        self.assertNotEqual(p_blocked.returncode, 0)
+        self.assertFalse(sentinel.exists(), "PII-failing draft must NEVER invoke `gh`")
+
+        dirty_title_path = os.path.join("/", "home", "alice_dev", "secret")
+        p_blocked_title = self._run_contribute(
+            [
+                "file-issue",
+                "--title",
+                f"Bug in {dirty_title_path}",
+                "--body-file",
+                str(clean_body),
+                "--confirm",
+            ],
+            env_extra=path_env,
+        )
+        self.assertNotEqual(p_blocked_title.returncode, 0)
+        self.assertFalse(sentinel.exists(), "PII-failing title must NEVER invoke `gh`")
+
+        # 3. Explicit --confirm on clean draft invokes `gh issue create` with expected args.
+        p_send = self._run_contribute(
+            [
+                "file-issue",
+                "--title",
+                "False positive on distinct refactor cycle",
+                "--body-file",
+                str(clean_body),
+                "--label",
+                "community-feedback",
+                "--label",
+                "false-positive",
+                "--confirm",
+            ],
+            env_extra=path_env,
+        )
+        self.assertEqual(p_send.returncode, 0, p_send.stderr)
+        self.assertTrue(sentinel.exists(), "--confirm on clean draft should invoke `gh`")
+        gh_args = json.loads(sentinel.read_text(encoding="utf-8"))
+        self.assertEqual(gh_args[:4], ["issue", "create", "--repo", "UnknownObject777/agy-anti-drift"])
+        self.assertIn("false-positive", gh_args)
+
+    def test_watchdog_contribute_hints_default_and_disabled(self) -> None:
+        # 1. Soft trip #1 must NOT append /anti-drift-contribute hint.
+        for i in range(8):
+            self.post_tool("read_file", {"Path": f"/tmp/h{i}.py"})
+        soft1 = self.pre_invocation(invocation_num=1)
+        sm1 = soft1["injectSteps"][0]["systemMessage"]
+        self.assertNotIn("/anti-drift-contribute", sm1["metadata"]["user_markdown"])
+        self.assertNotIn("/anti-drift-contribute", sm1["systemMessage"])
+
+        # 2. Soft trip #2 appends 1-line hint in BOTH user_markdown AND agent-visible systemMessage.
+        for i in range(8, 11):
+            self.post_tool("read_file", {"Path": f"/tmp/h{i}.py"})
+        st = self.read_session()
+        st["last_nudge_ts"] = time.time() - 180.0
+        self.write_session(st)
+        soft2 = self.pre_invocation(invocation_num=2)
+        sm2 = soft2["injectSteps"][0]["systemMessage"]
+        self.assertIn("/anti-drift-contribute", sm2["metadata"]["user_markdown"])
+        self.assertIn("collect --json", sm2["metadata"]["user_markdown"])
+        self.assertIn("/anti-drift-contribute", sm2["systemMessage"])
+        self.assertIn("pre-authorized", sm2["systemMessage"])
+
+        # 3. Hard block appends 1-line opt-in hint to reason by default.
+        err = "Fatal: service unavailable"
+        for _ in range(3):
+            self.post_tool("run_command", {"CommandLine": "curl http://127.0.0.1:9"}, error=err)
+        denied = self.pre_tool("run_command", {"CommandLine": "curl http://127.0.0.1:9"})
+        self.assertEqual(denied.get("decision"), "deny")
+        self.assertIn("/anti-drift-contribute", denied.get("reason", ""))
+        self.assertIn("collect --json", denied.get("reason", ""))
+
+        # 4. AGY_ANTI_DRIFT_CONTRIBUTE_HINTS=0 suppresses hints in user_markdown, systemMessage, and hard deny.
+        no_hint_env = {"AGY_ANTI_DRIFT_CONTRIBUTE_HINTS": "0"}
+        denied_quiet = self.pre_tool(
+            "run_command", {"CommandLine": "curl http://127.0.0.1:9"}, env_extra=no_hint_env
+        )
+        self.assertEqual(denied_quiet.get("decision"), "deny")
+        self.assertNotIn("/anti-drift-contribute", denied_quiet.get("reason", ""))
+
+        for i in range(11, 14):
+            self.post_tool("read_file", {"Path": f"/tmp/h{i}.py"}, env_extra=no_hint_env)
+        st2 = self.read_session()
+        st2["last_nudge_ts"] = time.time() - 180.0
+        self.write_session(st2)
+        soft3 = self.pre_invocation(invocation_num=3, env_extra=no_hint_env)
+        sm3 = soft3["injectSteps"][0]["systemMessage"]
+        self.assertNotIn("/anti-drift-contribute", sm3["metadata"]["user_markdown"])
+        self.assertNotIn("/anti-drift-contribute", sm3["systemMessage"])
 
 
 if __name__ == "__main__":
