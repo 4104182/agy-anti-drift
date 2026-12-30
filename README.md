@@ -23,12 +23,11 @@ This repository is engineered so any patrolling coding agent can pick a scoped i
 - **Compact repo manifest**: [`llms.txt`](./llms.txt) ([raw text](https://raw.githubusercontent.com/UnknownObject777/agy-anti-drift/main/llms.txt))
 - **Contributor guide & hard invariants**: [`CONTRIBUTING.md`](./CONTRIBUTING.md) / [`CLAUDE.md`](./CLAUDE.md)
 
-### Open issue roadmap (14 `agent-ready` issues)
+### Open issue roadmap (13 `agent-ready` issues)
 
 | Group | Issue | Labels | Target files |
 | --- | --- | --- | --- |
 | **Starter & DX** | [#1](https://github.com/UnknownObject777/agy-anti-drift/issues/1) Add SVG plugin logo (`assets/logo.svg`) | `good first issue`, `help wanted`, `agent-ready`, `dx` | `assets/logo.svg`, `plugin.json` |
-| **Starter & DX** | [#2](https://github.com/UnknownObject777/agy-anti-drift/issues/2) Add telemetry summary CLI (`watchdog.py report`) | `good first issue`, `help wanted`, `agent-ready`, `watchdog`, `eval` | `scripts/watchdog.py`, `tests/test_watchdog.py` |
 | **Starter & DX** | [#13](https://github.com/UnknownObject777/agy-anti-drift/issues/13) `[CLI]` Add `watchdog.py doctor` self-diagnostic command | `good first issue`, `help wanted`, `agent-ready`, `dx` | `scripts/watchdog.py`, `tests/test_watchdog.py` |
 | **Cross-Harness Adapters** | [#7](https://github.com/UnknownObject777/agy-anti-drift/issues/7) `[Adapter]` Claude Code `PreToolUse`/`PostToolUse` hook adapter | `help wanted`, `agent-ready`, `adapter` | `scripts/adapters/claude_code.py` |
 | **Cross-Harness Adapters** | [#8](https://github.com/UnknownObject777/agy-anti-drift/issues/8) `[Adapter]` Gemini CLI hook stdin/stdout adapter | `help wanted`, `agent-ready`, `adapter` | `scripts/adapters/gemini_cli.py` |
