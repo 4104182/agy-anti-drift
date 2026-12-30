@@ -1,0 +1,263 @@
+name: PR Grader
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out PR head
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run automated PR grader and generate scorecard
+        id: grade
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          root = pathlib.Path(".").resolve()
+          sys.path.insert(0, str(root / "scripts"))
+          import contribute
+
+          failures: list[str] = []
+
+          # 1. py_compile across all Python files under scripts/ and tests/
+          py_files = sorted(
+              [str(p.relative_to(root)) for p in (root / "scripts").rglob("*.py")]
+              + [str(p.relative_to(root)) for p in (root / "tests").rglob("*.py")]
+          )
+          compile_proc = subprocess.run(
+              [sys.executable, "-m", "py_compile", *py_files],
+              text=True,
+              capture_output=True,
+          )
+          py_compile_ok = compile_proc.returncode == 0
+          if not py_compile_ok:
+              failures.append(f"py_compile failed: {(compile_proc.stderr or compile_proc.stdout).strip()}")
+
+          # 2. Manifests, rules line budget, and AGY plugin strict hygiene
+          manifests_ok = True
+          try:
+              for manifest in ("plugin.json", "hooks.json"):
+                  json.loads((root / manifest).read_text(encoding="utf-8"))
+              if (root / "tasks.json").exists():
+                  json.loads((root / "tasks.json").read_text(encoding="utf-8"))
+              for forbidden in ("AGENTS.md", "GEMINI.md"):
+                  if (root / forbidden).exists():
+                      raise AssertionError(f"Root {forbidden} breaks agy plugin validate --strict")
+              rule_lines = (root / "rules" / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+              if len(rule_lines) > 25:
+                  raise AssertionError(f"rules/AGENTS.md has {len(rule_lines)} lines (cap <= 25)")
+          except Exception as exc:
+              manifests_ok = False
+              failures.append(f"manifest/plugin hygiene failed: {exc}")
+
+          # 3. Unit tests
+          ut_proc = subprocess.run(
+              [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
+              text=True,
+              capture_output=True,
+          )
+          ut_output = (ut_proc.stdout or "") + "\n" + (ut_proc.stderr or "")
+          ran_match = re.search(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+)s", ut_output)
+          tests_total = int(ran_match.group(1)) if ran_match else 0
+          tests_ok = ut_proc.returncode == 0 and tests_total > 0
+          tests_label = f"{tests_total}/{tests_total} PASS" if tests_ok else f"FAIL ({tests_total} ran)"
+          if not tests_ok:
+              failures.append(f"unittest failed (rc={ut_proc.returncode})")
+
+          # 4. Deterministic replay A/B benchmark
+          bench_proc = subprocess.run(
+              [sys.executable, "tests/ab_benchmark.py", "--mode", "replay", "--json-only"],
+              text=True,
+              capture_output=True,
+          )
+          drift_recall = 0.0
+          healthy_fpr = 100.0
+          wasted_saved_pct = 0.0
+          p95_ms = 0.0
+          scenario_count = 0
+          drift_ratio = "0/0"
+          healthy_ratio = "0/0"
+          if bench_proc.returncode != 0:
+              failures.append(f"ab_benchmark failed: {(bench_proc.stderr or bench_proc.stdout).strip()}")
+          else:
+              report = json.loads(bench_proc.stdout)
+              arm_b = report["arm_b"]
+              scenario_count = int(report["scenario_count"])
+              drift_caught = int(arm_b["drift_caught"])
+              drift_total = int(arm_b["drift_total"])
+              healthy_fp = int(arm_b["healthy_fp_any"])
+              healthy_total = int(arm_b["healthy_total"])
+              drift_recall = float(arm_b["drift_catch_rate_pct"])
+              healthy_fpr = float(arm_b["healthy_fpr_pct"])
+              wasted_saved_pct = float(report["delta"]["wasted_steps_saved_pct"])
+              p95_ms = float(arm_b["latency_p95_ms"])
+              drift_ratio = f"{drift_caught}/{drift_total}"
+              healthy_ratio = f"{healthy_fp}/{healthy_total}"
+              if drift_total <= 0 or drift_caught != drift_total:
+                  failures.append(f"drift_recall {drift_recall:.1f}% ({drift_ratio}) < 100.0%")
+              if healthy_total <= 0 or healthy_fp != 0:
+                  failures.append(f"healthy_fpr {healthy_fpr:.1f}% ({healthy_ratio}) > 0.0%")
+
+          # 5. PII hygiene audit across tracked files + all scenario JSONs
+          ls_proc = subprocess.run(
+              ["git", "ls-files"],
+              text=True,
+              capture_output=True,
+              check=True,
+          )
+          tracked = [line.strip() for line in ls_proc.stdout.splitlines() if line.strip()]
+          self_test_files = {"scripts/contribute.py", "tests/test_watchdog.py"}
+          strict_secret_res = [
+              ("private_key", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
+              ("github_token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
+              ("api_key_sk", re.compile(r"\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b")),
+              ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b")),
+              ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+              ("unix_home_path", re.compile(r"(?<![A-Za-z0-9_])/(?:home|Users)/[A-Za-z0-9._-]+/")),
+          ]
+          pii_findings: list[str] = []
+          for rel in tracked:
+              p = root / rel
+              if not p.is_file():
+                  continue
+              text = p.read_text(encoding="utf-8", errors="ignore")
+              if rel in self_test_files:
+                  for lineno, line in enumerate(text.splitlines(), start=1):
+                      for cat, pat in strict_secret_res:
+                          if pat.search(line):
+                              pii_findings.append(f"{rel}:{lineno} [{cat}]")
+              else:
+                  for item in contribute.scan_pii(text):
+                      pii_findings.append(f"{rel}:{item['line']} [{item['category']}]")
+
+          pii_hits = len(pii_findings)
+          if pii_hits > 0:
+              failures.append(f"PII hygiene detected {pii_hits} finding(s): {', '.join(pii_findings[:5])}")
+
+          passed = len(failures) == 0
+          verdict = "PASS" if passed else "FAIL"
+
+          scorecard_json = {
+              "verdict": verdict,
+              "py_compile_ok": py_compile_ok,
+              "manifests_ok": manifests_ok,
+              "tests": tests_label,
+              "tests_total": tests_total,
+              "drift_recall": drift_recall,
+              "healthy_fpr": healthy_fpr,
+              "wasted_saved_pct": wasted_saved_pct,
+              "p95_ms": p95_ms,
+              "scenario_count": scenario_count,
+              "pii_hits": pii_hits,
+          }
+
+          lines = [
+              "<!-- agy-anti-drift-pr-grader -->",
+              f"## agy-anti-drift PR Grader Scorecard — **{verdict}**",
+              "",
+              "| Gate / Metric | Result | Target |",
+              "| --- | ---: | --- |",
+              f"| `py_compile` + plugin hygiene | `{'PASS' if (py_compile_ok and manifests_ok) else 'FAIL'}` | stdlib Python 3.10+, `rules/AGENTS.md <= 25` lines, no root `AGENTS.md` |",
+              f"| `tests` (unittest) | `{tests_label}` | all green, 0 skips |",
+              f"| `scenario_count` | `{scenario_count}` | auto-discovered from `tests/scenarios/{{drift,healthy}}/*.json` |",
+              f"| `drift_recall` | `{drift_recall:.1f}%` ({drift_ratio}) | `100.0%` |",
+              f"| `healthy_fpr` | `{healthy_fpr:.1f}%` ({healthy_ratio}) | `0.0%` |",
+              f"| `wasted_saved_pct` | `{wasted_saved_pct:.1f}%` | higher is better |",
+              f"| `p95_ms` (hook subprocess P95) | `{p95_ms:.2f} ms` | low overhead |",
+              f"| `pii_hits` | `{pii_hits}` | `0` |",
+              "",
+          ]
+          if failures:
+              lines.append("### Failing checks")
+              lines.append("")
+              for msg in failures:
+                  lines.append(f"- {msg}")
+              lines.append("")
+
+          lines.extend(
+              [
+                  "<details>",
+                  "<summary>Machine-readable scorecard JSON</summary>",
+                  "",
+                  "```json",
+                  json.dumps(scorecard_json, indent=2),
+                  "```",
+                  "</details>",
+              ]
+          )
+
+          markdown = "\n".join(lines) + "\n"
+          (root / "pr_scorecard.md").write_text(markdown, encoding="utf-8")
+          (root / "pr_scorecard.json").write_text(json.dumps(scorecard_json, indent=2) + "\n", encoding="utf-8")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(markdown)
+
+          output_path = os.environ.get("GITHUB_OUTPUT")
+          if output_path:
+              with open(output_path, "a", encoding="utf-8") as fh:
+                  fh.write(f"passed={'true' if passed else 'false'}\n")
+
+          print(markdown)
+          PY
+
+      - name: Post or update PR scorecard comment (best-effort on fork PRs)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const body = fs.readFileSync("pr_scorecard.md", "utf8");
+            const marker = "<!-- agy-anti-drift-pr-grader -->";
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }
+
+      - name: Enforce PR quality gates
+        if: steps.grade.outputs.passed != 'true'
+        run: |
+          echo "PR Grader failed one or more quality gates. Inspect the Scorecard above or in the Job Summary."
+          exit 1

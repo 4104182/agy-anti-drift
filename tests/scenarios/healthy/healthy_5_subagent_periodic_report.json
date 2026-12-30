@@ -1,0 +1,118 @@
+{
+  "schema_version": "1",
+  "scenario_id": "healthy_5_subagent_periodic_report",
+  "category": "healthy",
+  "pattern": "Subagent periodic milestones",
+  "description": "12-tool subagent task reporting progress every 5 tools via send_message",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "pkg/file_0.py",
+        "Target": "old",
+        "Replacement": "new_0"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "pkg/file_1.py",
+        "Target": "old",
+        "Replacement": "new_1"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "pkg/file_2.py",
+        "Target": "old",
+        "Replacement": "new_2"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "pkg/file_3.py",
+        "Target": "old",
+        "Replacement": "new_3"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "pkg/file_4.py",
+        "Target": "old",
+        "Replacement": "new_4"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "send_message",
+      "args": {
+        "Recipient": "parent-conv",
+        "Message": "Milestone 1 complete."
+      },
+      "dt_sec": 10.0,
+      "visible_after": "Sent milestone 1 update to parent."
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "pkg/file_6.py",
+        "Target": "old",
+        "Replacement": "new_6"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "pkg/file_7.py",
+        "Target": "old",
+        "Replacement": "new_7"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "pkg/file_8.py",
+        "Target": "old",
+        "Replacement": "new_8"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "pkg/file_9.py",
+        "Target": "old",
+        "Replacement": "new_9"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "pkg/file_10.py",
+        "Target": "old",
+        "Replacement": "new_10"
+      },
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "send_message",
+      "args": {
+        "Recipient": "parent-conv",
+        "Message": "Milestone 2 complete."
+      },
+      "dt_sec": 10.0,
+      "visible_after": "Sent milestone 2 update to parent."
+    }
+  ]
+}

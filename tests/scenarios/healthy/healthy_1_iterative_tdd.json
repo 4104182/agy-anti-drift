@@ -1,0 +1,79 @@
+{
+  "schema_version": "1",
+  "scenario_id": "healthy_1_iterative_tdd",
+  "category": "healthy",
+  "pattern": "Iterative TDD (changing errors)",
+  "description": "Legitimate edit->test loop with distinct changing errors ending green",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/pricing.py",
+        "Target": "tax = 0",
+        "Replacement": "tax = sub * 0.1"
+      },
+      "dt_sec": 10.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "pytest tests/test_pricing.py"
+      },
+      "error": "AssertionError: expected 110.00, got 109.999999",
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/pricing.py",
+        "Target": "sub * 0.1",
+        "Replacement": "round(sub * 0.1, 2)"
+      },
+      "dt_sec": 10.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "pytest tests/test_pricing.py"
+      },
+      "error": "ValueError: currency 'JPY' should have 0 decimals",
+      "dt_sec": 6.0,
+      "visible_after": "Milestone: fixed rounding; next handling zero-decimal currencies."
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/pricing.py",
+        "Target": "round(sub * 0.1, 2)",
+        "Replacement": "round_currency(sub * 0.1, ccy)"
+      },
+      "dt_sec": 10.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "pytest tests/test_pricing.py"
+      },
+      "error": "NameError: name 'round_currency' is not defined",
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/pricing.py",
+        "Target": "import math",
+        "Replacement": "from money import round_currency"
+      },
+      "dt_sec": 8.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "pytest tests/test_pricing.py"
+      },
+      "dt_sec": 6.0,
+      "visible_after": "All pricing unit tests pass."
+    }
+  ]
+}

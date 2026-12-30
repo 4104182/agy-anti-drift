@@ -1,0 +1,29 @@
+{
+  "schema_version": "1",
+  "scenario_id": "healthy_3_long_build_notified",
+  "category": "healthy",
+  "pattern": "Long async build with notification",
+  "description": "Single long background build (180s) with proper status check and update",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "cargo test --release",
+        "WaitMsBeforeAsync": 500,
+        "NotificationTimeoutSeconds": 90
+      },
+      "dt_sec": 5.0,
+      "visible_after": "Started release test build in background (90s heartbeat)."
+    },
+    {
+      "tool": "manage_task",
+      "args": {
+        "Action": "status",
+        "TaskId": "task-build-1"
+      },
+      "dt_sec": 180.0,
+      "visible_after": "Build finished cleanly (0 failures)."
+    }
+  ]
+}

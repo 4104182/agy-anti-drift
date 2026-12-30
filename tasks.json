@@ -1,0 +1,181 @@
+{
+  "schema_version": "1",
+  "repository": "UnknownObject777/agy-anti-drift",
+  "homepage": "https://github.com/UnknownObject777/agy-anti-drift",
+  "raw_url": "https://raw.githubusercontent.com/UnknownObject777/agy-anti-drift/main/tasks.json",
+  "llms_txt_url": "https://raw.githubusercontent.com/UnknownObject777/agy-anti-drift/main/llms.txt",
+  "contributing_url": "https://github.com/UnknownObject777/agy-anti-drift/blob/main/CONTRIBUTING.md",
+  "pr_grader_workflow": ".github/workflows/pr-grader.yml",
+  "benchmark_oracle": {
+    "command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay",
+    "json_command": "python3 tests/ab_benchmark.py --mode replay --json-only",
+    "required_arm_b_drift_recall_pct": 100.0,
+    "required_arm_b_healthy_fpr_pct": 0.0,
+    "scenario_registry": {
+      "drift_dir": "tests/scenarios/drift",
+      "healthy_dir": "tests/scenarios/healthy",
+      "schema_doc": "tests/scenarios/README.md",
+      "zero_conflict_one_file_pr": true
+    }
+  },
+  "invariants": [
+    "Python 3.10+ stdlib only across scripts/ and tests/; zero external dependencies and zero API keys",
+    "Fail-open hooks that always exit 0 and emit {} on malformed stdin, missing transcripts, or I/O errors",
+    "Strict AGY camelCase protojson only (post-tool always outputs {}; Stop stays unhooked)",
+    "Escape-hatch read/search/report tools in ESCAPE_HATCH_TOOLS are never denied",
+    "TDD distinct-edit immunity preserved while revert oscillations stay blocked",
+    "Keep rules/AGENTS.md <= 25 lines and never add root AGENTS.md or GEMINI.md (agy plugin validate --strict must pass with 0 errors and 0 warnings)",
+    "Hold 100.0% drift recall and 0.0% healthy FPR on tests/ab_benchmark.py --mode replay",
+    "Zero PII in diffs, fixtures, and scenarios (verified via scripts/contribute.py check-pii)"
+  ],
+  "tasks": [
+    {
+      "number": 1,
+      "title": "Add SVG plugin logo (assets/logo.svg) to clear strict plugin validation notice",
+      "labels": ["help wanted", "good first issue", "agent-ready", "dx"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/1",
+      "group": "starter",
+      "difficulty": "starter",
+      "target_files": ["assets/logo.svg", "plugin.json", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay && agy plugin validate --strict ."
+    },
+    {
+      "number": 2,
+      "title": "Add telemetry summary CLI (watchdog.py report) for dogfood shadow vs enforce A/B analysis",
+      "labels": ["help wanted", "good first issue", "agent-ready", "watchdog", "eval"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/2",
+      "group": "starter",
+      "difficulty": "starter",
+      "target_files": ["scripts/watchdog.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 3,
+      "title": "Support per-project config file (.agy-anti-drift.json) with env-var precedence",
+      "labels": ["help wanted", "agent-ready", "watchdog", "dx"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/3",
+      "group": "core-statusline",
+      "difficulty": "intermediate",
+      "target_files": ["scripts/watchdog.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 4,
+      "title": "Add OpenHands Signature 4 (monologue stall) and Signature 5 (schema/context error loop) + 4 replay scenarios",
+      "labels": ["help wanted", "agent-ready", "watchdog", "eval"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/4",
+      "group": "benchmark-red-team",
+      "difficulty": "advanced",
+      "target_files": ["scripts/watchdog.py", "tests/scenarios/drift/", "tests/scenarios/healthy/", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 5,
+      "title": "Add Windows/macOS log & data directory auto-discovery in statusline.py and watchdog.py",
+      "labels": ["help wanted", "agent-ready", "watchdog", "statusline"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/5",
+      "group": "core-statusline",
+      "difficulty": "intermediate",
+      "target_files": ["scripts/_paths.py", "scripts/watchdog.py", "scripts/statusline.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 6,
+      "title": "Add --isolate-rules mode and multi-trial paired stats to tests/ab_benchmark.py --mode live",
+      "labels": ["help wanted", "agent-ready", "eval"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/6",
+      "group": "benchmark-red-team",
+      "difficulty": "advanced",
+      "target_files": ["tests/ab_benchmark.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode live --dry-run --isolate-rules --trials 2 --suite all --json-only"
+    },
+    {
+      "number": 7,
+      "title": "[Adapter] Add Claude Code PreToolUse / PostToolUse hook adapter (scripts/adapters/claude_code.py)",
+      "labels": ["help wanted", "agent-ready", "adapter"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/7",
+      "group": "cross-harness-adapters",
+      "difficulty": "intermediate",
+      "target_files": ["scripts/adapters/__init__.py", "scripts/adapters/claude_code.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m py_compile scripts/adapters/claude_code.py && python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 8,
+      "title": "[Adapter] Add Gemini CLI hook stdin/stdout adapter (scripts/adapters/gemini_cli.py)",
+      "labels": ["help wanted", "agent-ready", "adapter"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/8",
+      "group": "cross-harness-adapters",
+      "difficulty": "intermediate",
+      "target_files": ["scripts/adapters/__init__.py", "scripts/adapters/gemini_cli.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m py_compile scripts/adapters/gemini_cli.py && python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 9,
+      "title": "[Adapter] Add OpenAI Codex CLI / generic JSONL stdin adapter (scripts/adapters/generic_jsonl.py)",
+      "labels": ["help wanted", "good first issue", "agent-ready", "adapter"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/9",
+      "group": "cross-harness-adapters",
+      "difficulty": "starter",
+      "target_files": ["scripts/adapters/__init__.py", "scripts/adapters/generic_jsonl.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m py_compile scripts/adapters/generic_jsonl.py && python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 10,
+      "title": "[MCP] Add zero-dependency stdio MCP server exposing watchdog_status, watchdog_reset, and contribute_collect",
+      "labels": ["help wanted", "agent-ready", "adapter"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/10",
+      "group": "cross-harness-adapters",
+      "difficulty": "intermediate",
+      "target_files": ["scripts/mcp_server.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m py_compile scripts/mcp_server.py && python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 11,
+      "title": "[Red-Team Challenge] Submit a 1-file JSON drift trajectory that defeats watchdog.py (or a healthy loop causing a false positive)",
+      "labels": ["help wanted", "good first issue", "agent-ready", "red-team", "benchmark"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/11",
+      "group": "benchmark-red-team",
+      "difficulty": "starter",
+      "pinned": true,
+      "target_files": ["tests/scenarios/drift/<name>.json", "tests/scenarios/healthy/<name>.json"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 12,
+      "title": "[Benchmark] Add 6 real-world hard-negative healthy scenarios (Cargo/Rust, Docker build, Git rebase, Playwright UI QA, npm install, pytest watch)",
+      "labels": ["help wanted", "good first issue", "agent-ready", "benchmark"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/12",
+      "group": "benchmark-red-team",
+      "difficulty": "starter",
+      "target_files": [
+        "tests/scenarios/healthy/healthy_hardneg_cargo_rust.json",
+        "tests/scenarios/healthy/healthy_hardneg_docker_build.json",
+        "tests/scenarios/healthy/healthy_hardneg_git_rebase.json",
+        "tests/scenarios/healthy/healthy_hardneg_playwright_qa.json",
+        "tests/scenarios/healthy/healthy_hardneg_npm_install.json",
+        "tests/scenarios/healthy/healthy_hardneg_pytest_watch.json"
+      ],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 13,
+      "title": "[CLI] Add watchdog.py doctor self-diagnostic command for hooks, statusLine, log discovery, and plugin collisions",
+      "labels": ["help wanted", "good first issue", "agent-ready", "dx"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/13",
+      "group": "starter",
+      "difficulty": "starter",
+      "target_files": ["scripts/watchdog.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    },
+    {
+      "number": 14,
+      "title": "[StatusLine] Add OSC 9;4 terminal progress bar and optional desktop alert on repeated EOF retries",
+      "labels": ["help wanted", "agent-ready", "statusline"],
+      "url": "https://github.com/UnknownObject777/agy-anti-drift/issues/14",
+      "group": "core-statusline",
+      "difficulty": "intermediate",
+      "target_files": ["scripts/statusline.py", "tests/test_watchdog.py"],
+      "verify_command": "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay"
+    }
+  ]
+}

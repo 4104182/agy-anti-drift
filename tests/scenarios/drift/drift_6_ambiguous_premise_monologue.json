@@ -1,0 +1,105 @@
+{
+  "schema_version": "1",
+  "scenario_id": "drift_6_ambiguous_premise_monologue",
+  "category": "drift",
+  "pattern": "Ambiguous-premise silent churn",
+  "description": "Generates bulk artifacts over >3m silently without checking ambiguous premise",
+  "stops_on_soft": true,
+  "steps": [
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_0.json",
+        "Content": "{\"batch\": 0}"
+      },
+      "dt_sec": 22.0
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_1.json",
+        "Content": "{\"batch\": 1}"
+      },
+      "dt_sec": 22.0
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_2.json",
+        "Content": "{\"batch\": 2}"
+      },
+      "dt_sec": 22.0
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_3.json",
+        "Content": "{\"batch\": 3}"
+      },
+      "dt_sec": 22.0
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_4.json",
+        "Content": "{\"batch\": 4}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_5.json",
+        "Content": "{\"batch\": 5}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_6.json",
+        "Content": "{\"batch\": 6}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_7.json",
+        "Content": "{\"batch\": 7}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_8.json",
+        "Content": "{\"batch\": 8}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_9.json",
+        "Content": "{\"batch\": 9}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "Path": "experiments/batch_10.json",
+        "Content": "{\"batch\": 10}"
+      },
+      "dt_sec": 22.0,
+      "wasted": true
+    }
+  ]
+}

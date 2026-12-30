@@ -26,17 +26,35 @@ jobs:
 
       - name: Compile Python sources and verify manifests
         run: |
-          python3 -m py_compile scripts/watchdog.py scripts/statusline.py scripts/contribute.py tests/test_watchdog.py tests/ab_benchmark.py
-          python3 -c '
-          import json, pathlib
-          for manifest in ("plugin.json", "hooks.json"):
-              json.loads(pathlib.Path(manifest).read_text(encoding="utf-8"))
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import subprocess
+          import sys
+
+          root = pathlib.Path(".")
+          py_files = sorted(
+              [str(p) for p in (root / "scripts").rglob("*.py")]
+              + [str(p) for p in (root / "tests").rglob("*.py")]
+          )
+          subprocess.run([sys.executable, "-m", "py_compile", *py_files], check=True)
+          for manifest in ("plugin.json", "hooks.json", "tasks.json"):
+              json.loads((root / manifest).read_text(encoding="utf-8"))
+          scenario_files = sorted((root / "tests" / "scenarios").glob("*/*.json"))
+          assert scenario_files, "Expected JSON files under tests/scenarios/{drift,healthy}/"
+          for sf in scenario_files:
+              json.loads(sf.read_text(encoding="utf-8"))
           for forbidden in ("AGENTS.md", "GEMINI.md"):
-              assert not pathlib.Path(forbidden).exists(), f"Root {forbidden} breaks strict AGY plugin validation; keep contributor docs in CONTRIBUTING.md"
-          rule_lines = pathlib.Path("rules/AGENTS.md").read_text(encoding="utf-8").splitlines()
+              assert not (root / forbidden).exists(), (
+                  f"Root {forbidden} breaks strict AGY plugin validation; keep contributor docs in CONTRIBUTING.md"
+              )
+          rule_lines = (root / "rules" / "AGENTS.md").read_text(encoding="utf-8").splitlines()
           assert len(rule_lines) <= 25, f"rules/AGENTS.md exceeds 25 lines: {len(rule_lines)}"
-          print(f"manifests valid; rules/AGENTS.md={len(rule_lines)} lines")
-          '
+          print(
+              f"compiled {len(py_files)} Python files; manifests + {len(scenario_files)} scenario JSONs valid; "
+              f"rules/AGENTS.md={len(rule_lines)} lines"
+          )
+          PY
 
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v

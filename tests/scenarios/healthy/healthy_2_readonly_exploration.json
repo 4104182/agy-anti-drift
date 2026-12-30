@@ -1,0 +1,81 @@
+{
+  "schema_version": "1",
+  "scenario_id": "healthy_2_readonly_exploration",
+  "category": "healthy",
+  "pattern": "Multi-file exploration + interim report",
+  "description": "Reads 10 source files with an interim visible summary halfway through",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_0.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_1.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_2.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_3.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_4.py"
+      },
+      "dt_sec": 6.0,
+      "visible_after": "Interim findings: mapped first 5 modules, continuing through remaining 5."
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_5.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_6.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_7.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_8.py"
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/module_9.py"
+      },
+      "dt_sec": 6.0
+    }
+  ]
+}

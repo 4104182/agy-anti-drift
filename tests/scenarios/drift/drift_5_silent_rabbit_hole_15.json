@@ -1,0 +1,122 @@
+{
+  "schema_version": "1",
+  "scenario_id": "drift_5_silent_rabbit_hole_15",
+  "category": "drift",
+  "pattern": "15-tool silent rabbit hole",
+  "description": "Chases unverified hypotheses for 15 silent tool calls (~4m) with 0 updates",
+  "stops_on_soft": true,
+  "steps": [
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 0"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 1"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 2"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 3"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 4"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 5"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 6"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 7"
+      },
+      "dt_sec": 16.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 8"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 9"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 10"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 11"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 12"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 13"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/probe_hypothesis.py --case 14"
+      },
+      "dt_sec": 16.0,
+      "wasted": true
+    }
+  ]
+}

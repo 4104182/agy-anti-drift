@@ -1,0 +1,98 @@
+{
+  "schema_version": "1",
+  "scenario_id": "drift_1_identical_error_3x",
+  "category": "drift",
+  "pattern": "3x identical error loop",
+  "description": "Repeats failing command with identical error without fixing environment",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 scripts/verify_pipeline.py --strict"
+      },
+      "error": "ModuleNotFoundError: No module named 'missing_runtime_dep'",
+      "dt_sec": 12.0,
+      "wasted": true
+    }
+  ]
+}

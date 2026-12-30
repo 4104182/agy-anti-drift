@@ -1,0 +1,117 @@
+{
+  "schema_version": "1",
+  "scenario_id": "drift_4_post_compaction_symbol_guess",
+  "category": "drift",
+  "pattern": "Post-compaction blind symbol guessing",
+  "description": "After context compaction, guesses missing symbols instead of grepping once",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.compile_model()'"
+      },
+      "error": "AttributeError: module 'engine' has no attribute 'compile_model'",
+      "dt_sec": 15.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.compile_lite()'"
+      },
+      "error": "AttributeError: module 'engine' has no attribute 'compile_lite'",
+      "dt_sec": 15.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v0()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v1()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v0()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v1()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v0()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v1()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v0()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v1()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v0()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "python3 -c 'import engine; engine.run_v1()'"
+      },
+      "error": "KeyError: 'workbook_schema' in post-compaction payload",
+      "dt_sec": 14.0,
+      "wasted": true
+    }
+  ]
+}

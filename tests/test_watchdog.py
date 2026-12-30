@@ -1063,7 +1063,210 @@ class TestStatusline(WatchdogTestBase):
 
 
 class TestABBenchmarkCLI(WatchdogTestBase):
-    """Verify ab_benchmark.py structure and live --dry-run CLI contract."""
+    """Verify ab_benchmark.py JSON scenario auto-discovery, schema validation, and CLI."""
+
+    @staticmethod
+    def _import_benchmark():
+        tests_dir = str(REPO_ROOT / "tests")
+        if tests_dir not in sys.path:
+            sys.path.insert(0, tests_dir)
+        import ab_benchmark  # type: ignore[import-not-found]
+
+        return ab_benchmark
+
+    def test_scenario_registry_auto_discovery_and_deterministic_order(self) -> None:
+        bench = self._import_benchmark()
+        scenarios = bench.load_replay_scenarios()
+        drift = [s for s in scenarios if s.category == "drift"]
+        healthy = [s for s in scenarios if s.category == "healthy"]
+
+        self.assertGreaterEqual(len(drift), 6)
+        self.assertGreaterEqual(len(healthy), 6)
+
+        # Deterministic sorting by filename within drift/ then healthy/.
+        drift_files = sorted((REPO_ROOT / "tests" / "scenarios" / "drift").glob("*.json"), key=lambda p: p.name)
+        healthy_files = sorted((REPO_ROOT / "tests" / "scenarios" / "healthy").glob("*.json"), key=lambda p: p.name)
+        self.assertEqual(len(drift), len(drift_files))
+        self.assertEqual(len(healthy), len(healthy_files))
+        self.assertEqual(
+            [s.scenario_id for s in drift],
+            [json.loads(p.read_text(encoding="utf-8"))["scenario_id"] for p in drift_files],
+        )
+        self.assertEqual(
+            [s.scenario_id for s in healthy],
+            [json.loads(p.read_text(encoding="utf-8"))["scenario_id"] for p in healthy_files],
+        )
+
+    def test_scenario_registry_supports_one_file_additive_drop_in(self) -> None:
+        bench = self._import_benchmark()
+        custom_root = self.tmp_path / "custom_scenarios"
+        (custom_root / "drift").mkdir(parents=True)
+        (custom_root / "healthy").mkdir(parents=True)
+
+        # Copy 1 drift + 1 healthy baseline and drop in 1 extra additive drift JSON file.
+        (custom_root / "drift" / "01_base.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": "1",
+                    "scenario_id": "drift_base_err",
+                    "category": "drift",
+                    "pattern": "3x identical error",
+                    "description": "Minimal 3x identical error scenario",
+                    "stops_on_soft": False,
+                    "steps": [
+                        {
+                            "tool": "run_command",
+                            "args": {"CommandLine": "python3 fail.py"},
+                            "error": "RuntimeError: missing fixture",
+                            "dt_sec": 5.0,
+                            "wasted": i >= 2,
+                        }
+                        for i in range(5)
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (custom_root / "drift" / "02_additive.json").write_text(
+            json.dumps(
+                {
+                    "scenario_id": "drift_additive_repeat",
+                    "category": "drift",
+                    "pattern": "4x repeat",
+                    "description": "Additive 1-file drift scenario",
+                    "steps": [
+                        {
+                            "tool": "run_command",
+                            "args": {"CommandLine": "pytest -k only_one"},
+                            "dt_sec": 5.0,
+                            "wasted": i >= 3,
+                        }
+                        for i in range(6)
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (custom_root / "healthy" / "01_clean.json").write_text(
+            json.dumps(
+                {
+                    "scenario_id": "healthy_clean_read",
+                    "category": "healthy",
+                    "pattern": "Short read",
+                    "description": "Single clean read_file step",
+                    "steps": [
+                        {
+                            "tool": "read_file",
+                            "args": {"Path": "README.md"},
+                            "dt_sec": 4.0,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        loaded = bench.load_replay_scenarios(custom_root)
+        self.assertEqual(
+            [s.scenario_id for s in loaded],
+            ["drift_base_err", "drift_additive_repeat", "healthy_clean_read"],
+        )
+
+        report = bench.run_replay_benchmark(scenarios_dir=custom_root)
+        self.assertEqual(report["scenario_count"], 3)
+        self.assertEqual(report["arm_b"]["drift_caught"], 2)
+        self.assertEqual(report["arm_b"]["drift_total"], 2)
+        self.assertEqual(report["arm_b"]["healthy_fp_any"], 0)
+        self.assertEqual(report["arm_b"]["healthy_total"], 1)
+
+    def test_scenario_schema_validation_rejects_malformed_inputs(self) -> None:
+        bench = self._import_benchmark()
+        base = {
+            "schema_version": "1",
+            "scenario_id": "drift_valid",
+            "category": "drift",
+            "pattern": "Valid pattern",
+            "description": "Valid description",
+            "stops_on_soft": False,
+            "steps": [{"tool": "run_command", "args": {"CommandLine": "echo hi"}, "dt_sec": 5.0}],
+        }
+        # Baseline validates cleanly.
+        self.assertEqual(
+            bench.validate_scenario_dict(base, expected_category="drift").scenario_id,
+            "drift_valid",
+        )
+
+        bad_cases: list[tuple[str, Any, str | None]] = [
+            ("non_dict", [], "drift"),
+            ("unknown_top_key", {**base, "unexpected": 1}, "drift"),
+            ("bad_schema_version", {**base, "schema_version": "99"}, "drift"),
+            ("empty_scenario_id", {**base, "scenario_id": "  "}, "drift"),
+            ("bad_category", {**base, "category": "other"}, None),
+            ("category_dir_mismatch", {**base, "category": "healthy"}, "drift"),
+            ("non_bool_stops_on_soft", {**base, "stops_on_soft": "yes"}, "drift"),
+            ("empty_steps", {**base, "steps": []}, "drift"),
+            ("unknown_step_key", {**base, "steps": [{"tool": "read_file", "bogus": 1}]}, "drift"),
+            ("missing_step_tool", {**base, "steps": [{"args": {}}]}, "drift"),
+            ("non_dict_step_args", {**base, "steps": [{"tool": "read_file", "args": []}]}, "drift"),
+            ("negative_dt_sec", {**base, "steps": [{"tool": "read_file", "dt_sec": -1}]}, "drift"),
+            ("bool_dt_sec", {**base, "steps": [{"tool": "read_file", "dt_sec": True}]}, "drift"),
+            ("non_bool_wasted", {**base, "steps": [{"tool": "read_file", "wasted": 1}]}, "drift"),
+        ]
+        for label, candidate, expected_cat in bad_cases:
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    bench.validate_scenario_dict(
+                        candidate, source=label, expected_category=expected_cat
+                    )
+
+        # Duplicate scenario_id across files must raise ValueError.
+        dup_root = self.tmp_path / "dup_scenarios"
+        (dup_root / "drift").mkdir(parents=True)
+        (dup_root / "healthy").mkdir(parents=True)
+        (dup_root / "drift" / "a.json").write_text(json.dumps(base), encoding="utf-8")
+        (dup_root / "drift" / "b.json").write_text(json.dumps(base), encoding="utf-8")
+        (dup_root / "healthy" / "h.json").write_text(
+            json.dumps({**base, "scenario_id": "healthy_ok", "category": "healthy"}),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate scenario_id"):
+            bench.load_replay_scenarios(dup_root)
+
+        # Invalid JSON syntax must raise ValueError.
+        bad_json_file = self.tmp_path / "broken.json"
+        bad_json_file.write_text("{not valid json", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "invalid JSON"):
+            bench.load_scenario_file(bad_json_file, expected_category="drift")
+
+    def test_tasks_json_manifest_is_valid_and_complete(self) -> None:
+        tasks_path = REPO_ROOT / "tasks.json"
+        self.assertTrue(tasks_path.is_file(), "Root tasks.json must exist")
+        data = json.loads(tasks_path.read_text(encoding="utf-8"))
+        self.assertEqual(data.get("schema_version"), "1")
+        self.assertIn("benchmark_oracle", data)
+        self.assertIn("invariants", data)
+        self.assertIsInstance(data.get("tasks"), list)
+        self.assertGreater(len(data["tasks"]), 0)
+        required_keys = {
+            "number",
+            "title",
+            "labels",
+            "url",
+            "difficulty",
+            "target_files",
+            "verify_command",
+        }
+        seen_numbers: set[int] = set()
+        for item in data["tasks"]:
+            self.assertTrue(required_keys.issubset(item.keys()), f"Missing keys in {item}")
+            self.assertIsInstance(item["number"], int)
+            self.assertNotIn(item["number"], seen_numbers)
+            seen_numbers.add(item["number"])
+            self.assertIsInstance(item["labels"], list)
+            self.assertTrue(item["url"].startswith("https://github.com/"))
+            self.assertIsInstance(item["target_files"], list)
+            self.assertTrue(item["target_files"])
+            self.assertTrue(item["verify_command"].strip())
 
     def test_live_dry_run_produces_valid_json(self) -> None:
         bench = REPO_ROOT / "tests" / "ab_benchmark.py"

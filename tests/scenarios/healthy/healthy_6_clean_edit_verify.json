@@ -1,0 +1,51 @@
+{
+  "schema_version": "1",
+  "scenario_id": "healthy_6_clean_edit_verify",
+  "category": "healthy",
+  "pattern": "Clean edit + single transient fix",
+  "description": "Fixes one lint failure immediately on next step and passes verification",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/formatter.py"
+      },
+      "dt_sec": 5.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/formatter.py",
+        "Target": "width=80",
+        "Replacement": "width=100"
+      },
+      "dt_sec": 7.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "ruff check src/formatter.py"
+      },
+      "error": "F401 unused import os at src/formatter.py:1",
+      "dt_sec": 5.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/formatter.py",
+        "Target": "import os\n",
+        "Replacement": ""
+      },
+      "dt_sec": 6.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "ruff check src/formatter.py && pytest tests/test_formatter.py"
+      },
+      "dt_sec": 8.0,
+      "visible_after": "Updated formatter width, removed unused import, lint and tests pass."
+    }
+  ]
+}

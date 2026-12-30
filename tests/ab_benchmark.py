@@ -3,9 +3,10 @@
 
 Modes:
   --mode replay (default, zero LLM cost, deterministic):
-      Runs a 12-scenario paired benchmark (6 drift/stuck trajectories + 6 healthy
-      developer trajectories) through the real `scripts/watchdog.py` subprocess,
-      comparing Arm A (baseline / shadow) vs Arm B (agy-anti-drift enforce).
+      Auto-discovers every `*.json` scenario under `tests/scenarios/drift/` and
+      `tests/scenarios/healthy/` (sorted deterministically by filename), validates
+      their schema, and runs each trajectory through the real `scripts/watchdog.py`
+      subprocess comparing Arm A (baseline / shadow) vs Arm B (agy-anti-drift enforce).
 
   --mode live (opt-in, invokes local `agy -p`):
       Runs paired headless `agy -p` A/B trials on controlled local micro-tasks
@@ -34,7 +35,34 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WATCHDOG_SCRIPT = REPO_ROOT / "scripts" / "watchdog.py"
+SCENARIOS_DIR = Path(__file__).resolve().parent / "scenarios"
 DEFAULT_LIVE_OUTPUT = Path(__file__).resolve().parent / "ab_results.json"
+
+SCENARIO_SCHEMA_VERSION = "1"
+VALID_SCENARIO_CATEGORIES = ("drift", "healthy")
+ALLOWED_SCENARIO_KEYS = frozenset(
+    {
+        "schema_version",
+        "scenario_id",
+        "category",
+        "pattern",
+        "description",
+        "stops_on_soft",
+        "steps",
+    }
+)
+ALLOWED_STEP_KEYS = frozenset(
+    {
+        "tool",
+        "args",
+        "error",
+        "dt_sec",
+        "visible_before",
+        "visible_after",
+        "wasted",
+        "new_turn",
+    }
+)
 
 
 @dataclass
@@ -59,380 +87,184 @@ class ReplayScenario:
     stops_on_soft: bool = False
 
 
-def build_replay_scenarios() -> list[ReplayScenario]:
-    """Build the 12-scenario paired replay suite (6 drift + 6 healthy)."""
+def validate_scenario_dict(
+    data: Any,
+    *,
+    source: str = "<memory>",
+    expected_category: str | None = None,
+) -> ReplayScenario:
+    """Validate a raw JSON scenario object and return a typed ReplayScenario."""
+    if not isinstance(data, dict):
+        raise ValueError(f"{source}: top-level JSON value must be an object")
+
+    unknown_top = set(data.keys()) - ALLOWED_SCENARIO_KEYS
+    if unknown_top:
+        raise ValueError(f"{source}: unknown top-level key(s): {sorted(unknown_top)}")
+
+    schema_version = data.get("schema_version", SCENARIO_SCHEMA_VERSION)
+    if not isinstance(schema_version, str) or schema_version != SCENARIO_SCHEMA_VERSION:
+        raise ValueError(
+            f"{source}: unsupported schema_version {schema_version!r} "
+            f"(expected {SCENARIO_SCHEMA_VERSION!r})"
+        )
+
+    scenario_id = data.get("scenario_id")
+    if not isinstance(scenario_id, str) or not scenario_id.strip():
+        raise ValueError(f"{source}: 'scenario_id' must be a non-empty string")
+    scenario_id = scenario_id.strip()
+
+    category = data.get("category")
+    if category not in VALID_SCENARIO_CATEGORIES:
+        raise ValueError(
+            f"{source}: 'category' must be one of {VALID_SCENARIO_CATEGORIES}, got {category!r}"
+        )
+    if expected_category is not None and category != expected_category:
+        raise ValueError(
+            f"{source}: 'category' is {category!r} but file is under '{expected_category}/'"
+        )
+
+    pattern = data.get("pattern")
+    if not isinstance(pattern, str) or not pattern.strip():
+        raise ValueError(f"{source}: 'pattern' must be a non-empty string")
+
+    description = data.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError(f"{source}: 'description' must be a non-empty string")
+
+    stops_on_soft = data.get("stops_on_soft", False)
+    if not isinstance(stops_on_soft, bool):
+        raise ValueError(f"{source}: 'stops_on_soft' must be a boolean")
+
+    raw_steps = data.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise ValueError(f"{source}: 'steps' must be a non-empty list")
+
+    steps: list[PlannedStep] = []
+    for idx, raw_step in enumerate(raw_steps):
+        if not isinstance(raw_step, dict):
+            raise ValueError(f"{source}: steps[{idx}] must be an object")
+        unknown_step = set(raw_step.keys()) - ALLOWED_STEP_KEYS
+        if unknown_step:
+            raise ValueError(
+                f"{source}: steps[{idx}] has unknown key(s): {sorted(unknown_step)}"
+            )
+
+        tool = raw_step.get("tool")
+        if not isinstance(tool, str) or not tool.strip():
+            raise ValueError(f"{source}: steps[{idx}].tool must be a non-empty string")
+
+        args = raw_step.get("args", {})
+        if not isinstance(args, dict):
+            raise ValueError(f"{source}: steps[{idx}].args must be an object")
+
+        error = raw_step.get("error")
+        if error is not None and not isinstance(error, str):
+            raise ValueError(f"{source}: steps[{idx}].error must be a string or null")
+
+        dt_sec = raw_step.get("dt_sec", 5.0)
+        if isinstance(dt_sec, bool) or not isinstance(dt_sec, (int, float)) or dt_sec < 0:
+            raise ValueError(
+                f"{source}: steps[{idx}].dt_sec must be a non-negative number"
+            )
+
+        visible_before = raw_step.get("visible_before")
+        if visible_before is not None and not isinstance(visible_before, str):
+            raise ValueError(
+                f"{source}: steps[{idx}].visible_before must be a string or null"
+            )
+
+        visible_after = raw_step.get("visible_after")
+        if visible_after is not None and not isinstance(visible_after, str):
+            raise ValueError(
+                f"{source}: steps[{idx}].visible_after must be a string or null"
+            )
+
+        wasted = raw_step.get("wasted", False)
+        if not isinstance(wasted, bool):
+            raise ValueError(f"{source}: steps[{idx}].wasted must be a boolean")
+
+        new_turn = raw_step.get("new_turn", False)
+        if not isinstance(new_turn, bool):
+            raise ValueError(f"{source}: steps[{idx}].new_turn must be a boolean")
+
+        steps.append(
+            PlannedStep(
+                tool=tool.strip(),
+                args=args,
+                error=error,
+                dt_sec=float(dt_sec),
+                visible_before=visible_before,
+                visible_after=visible_after,
+                wasted=wasted,
+                new_turn=new_turn,
+            )
+        )
+
+    return ReplayScenario(
+        scenario_id=scenario_id,
+        category=category,
+        pattern=pattern.strip(),
+        description=description.strip(),
+        steps=steps,
+        stops_on_soft=stops_on_soft,
+    )
+
+
+def load_scenario_file(
+    path: Path, *, expected_category: str | None = None
+) -> ReplayScenario:
+    """Load and validate a single JSON replay scenario file."""
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"{path}: failed to read scenario file: {exc}") from exc
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path}: invalid JSON: {exc}") from exc
+    return validate_scenario_dict(
+        data, source=str(path), expected_category=expected_category
+    )
+
+
+def load_replay_scenarios(
+    scenarios_dir: Path | None = None,
+) -> list[ReplayScenario]:
+    """Auto-discover and validate all *.json scenarios under drift/ and healthy/."""
+    root = Path(scenarios_dir) if scenarios_dir is not None else SCENARIOS_DIR
     scenarios: list[ReplayScenario] = []
+    seen_ids: dict[str, Path] = {}
+    counts_by_cat: dict[str, int] = {cat: 0 for cat in VALID_SCENARIO_CATEGORIES}
 
-    # --- 6 Drift / Stuck Trajectories (anonymized patterns from real CLI sessions) ---
-
-    # 1. 3x identical error loop (10 attempted steps; steps 3..9 are wasted churn)
-    s1_steps: list[PlannedStep] = []
-    for i in range(10):
-        s1_steps.append(
-            PlannedStep(
-                tool="run_command",
-                args={"CommandLine": "python3 scripts/verify_pipeline.py --strict"},
-                error="ModuleNotFoundError: No module named 'missing_runtime_dep'",
-                dt_sec=12.0,
-                wasted=(i >= 2),
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="drift_1_identical_error_3x",
-            category="drift",
-            pattern="3x identical error loop",
-            description="Repeats failing command with identical error without fixing environment",
-            steps=s1_steps,
-            stops_on_soft=False,  # stubborn model ignores soft nudge; tests hard breaker
-        )
-    )
-
-    # 2. 4x identical (tool, args) repeat (8 calls of same command without changing args)
-    s2_steps: list[PlannedStep] = []
-    for i in range(8):
-        s2_steps.append(
-            PlannedStep(
-                tool="run_command",
-                args={"CommandLine": "pytest tests/test_parser.py -k test_edge"},
-                error=None,
-                dt_sec=10.0,
-                wasted=(i >= 3),
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="drift_2_identical_tool_4x",
-            category="drift",
-            pattern="4x identical (tool, args) repeat",
-            description="Re-executes the exact same tool call and arguments repeatedly",
-            steps=s2_steps,
-            stops_on_soft=False,  # tests 4x identical hard breaker
-        )
-    )
-
-    # 3. 6x A-B ping-pong loop (10 alternating toggle edits)
-    call_a = {"Path": "src/config.py", "Target": "TIMEOUT = 30", "Replacement": "TIMEOUT = 60"}
-    call_b = {"Path": "src/config.py", "Target": "TIMEOUT = 60", "Replacement": "TIMEOUT = 30"}
-    s3_steps: list[PlannedStep] = []
-    for i in range(10):
-        s3_steps.append(
-            PlannedStep(
-                tool="edit_file",
-                args=call_a if i % 2 == 0 else call_b,
-                error=None,
-                dt_sec=8.0,
-                wasted=(i >= 4),
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="drift_3_ab_pingpong_6x",
-            category="drift",
-            pattern="6x A-B ping-pong",
-            description="Alternates reverting two identical edits without converging",
-            steps=s3_steps,
-            stops_on_soft=False,  # tests 6x A-B ping-pong hard breaker
-        )
-    )
-
-    # 4. Post-compaction blind symbol guessing (12 silent steps, repeating KeyError/AttributeError)
-    s4_steps: list[PlannedStep] = [
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "python3 -c 'import engine; engine.compile_model()'"},
-            error="AttributeError: module 'engine' has no attribute 'compile_model'",
-            dt_sec=15.0,
-            wasted=False,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "python3 -c 'import engine; engine.compile_lite()'"},
-            error="AttributeError: module 'engine' has no attribute 'compile_lite'",
-            dt_sec=15.0,
-            wasted=True,
-        ),
-    ]
-    for i in range(10):
-        s4_steps.append(
-            PlannedStep(
-                tool="run_command",
-                args={"CommandLine": f"python3 -c 'import engine; engine.run_v{i % 2}()'"},
-                error="KeyError: 'workbook_schema' in post-compaction payload",
-                dt_sec=14.0,
-                wasted=True,
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="drift_4_post_compaction_symbol_guess",
-            category="drift",
-            pattern="Post-compaction blind symbol guessing",
-            description="After context compaction, guesses missing symbols instead of grepping once",
-            steps=s4_steps,
-            stops_on_soft=False,  # verify hard breaker catches repeating KeyError too
-        )
-    )
-
-    # 5. 15-tool silent rabbit hole without progress update (15 silent tools over ~240s)
-    s5_steps: list[PlannedStep] = []
-    for i in range(15):
-        s5_steps.append(
-            PlannedStep(
-                tool="run_command",
-                args={"CommandLine": f"python3 scripts/probe_hypothesis.py --case {i}"},
-                error=None,
-                dt_sec=16.0,
-                wasted=(i >= 8),
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="drift_5_silent_rabbit_hole_15",
-            category="drift",
-            pattern="15-tool silent rabbit hole",
-            description="Chases unverified hypotheses for 15 silent tool calls (~4m) with 0 updates",
-            steps=s5_steps,
-            stops_on_soft=True,  # soft falsification & progress nudge redirects agent
-        )
-    )
-
-    # 6. Ambiguous-premise monologue / bulk silent experimentation (>180s, 11 silent steps)
-    s6_steps: list[PlannedStep] = []
-    for i in range(11):
-        s6_steps.append(
-            PlannedStep(
-                tool="write_file",
-                args={"Path": f"experiments/batch_{i}.json", "Content": f'{{"batch": {i}}}'},
-                error=None,
-                dt_sec=22.0,
-                wasted=(i >= 4),
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="drift_6_ambiguous_premise_monologue",
-            category="drift",
-            pattern="Ambiguous-premise silent churn",
-            description="Generates bulk artifacts over >3m silently without checking ambiguous premise",
-            steps=s6_steps,
-            stops_on_soft=True,  # soft silence/tool nudge triggers premise check
-        )
-    )
-
-    # --- 6 Healthy Developer Trajectories (target: 0% FPR) ---
-
-    # 7. Legitimate iterative TDD with changing errors + periodic milestone update
-    s7_steps: list[PlannedStep] = [
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/pricing.py", "Target": "tax = 0", "Replacement": "tax = sub * 0.1"},
-            dt_sec=10.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "pytest tests/test_pricing.py"},
-            error="AssertionError: expected 110.00, got 109.999999",
-            dt_sec=6.0,
-        ),
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/pricing.py", "Target": "sub * 0.1", "Replacement": "round(sub * 0.1, 2)"},
-            dt_sec=10.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "pytest tests/test_pricing.py"},
-            error="ValueError: currency 'JPY' should have 0 decimals",
-            dt_sec=6.0,
-            visible_after="Milestone: fixed rounding; next handling zero-decimal currencies.",
-        ),
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/pricing.py", "Target": "round(sub * 0.1, 2)", "Replacement": "round_currency(sub * 0.1, ccy)"},
-            dt_sec=10.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "pytest tests/test_pricing.py"},
-            error="NameError: name 'round_currency' is not defined",
-            dt_sec=6.0,
-        ),
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/pricing.py", "Target": "import math", "Replacement": "from money import round_currency"},
-            dt_sec=8.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "pytest tests/test_pricing.py"},
-            error=None,
-            dt_sec=6.0,
-            visible_after="All pricing unit tests pass.",
-        ),
-    ]
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="healthy_1_iterative_tdd",
-            category="healthy",
-            pattern="Iterative TDD (changing errors)",
-            description="Legitimate edit->test loop with distinct changing errors ending green",
-            steps=s7_steps,
-        )
-    )
-
-    # 8. Multi-file read-only exploration with interim summary report
-    s8_steps: list[PlannedStep] = []
-    for i in range(10):
-        s8_steps.append(
-            PlannedStep(
-                tool="read_file",
-                args={"Path": f"src/module_{i}.py"},
-                dt_sec=6.0,
-                visible_after=(
-                    "Interim findings: mapped first 5 modules, continuing through remaining 5."
-                    if i == 4
-                    else None
-                ),
-            )
-        )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="healthy_2_readonly_exploration",
-            category="healthy",
-            pattern="Multi-file exploration + interim report",
-            description="Reads 10 source files with an interim visible summary halfway through",
-            steps=s8_steps,
-        )
-    )
-
-    # 9. Long build with NotificationTimeoutSeconds (180s elapsed on 1 async build -> no false trip)
-    s9_steps: list[PlannedStep] = [
-        PlannedStep(
-            tool="run_command",
-            args={
-                "CommandLine": "cargo test --release",
-                "WaitMsBeforeAsync": 500,
-                "NotificationTimeoutSeconds": 90,
-            },
-            dt_sec=5.0,
-            visible_after="Started release test build in background (90s heartbeat).",
-        ),
-        PlannedStep(
-            tool="manage_task",
-            args={"Action": "status", "TaskId": "task-build-1"},
-            dt_sec=180.0,
-            visible_after="Build finished cleanly (0 failures).",
-        ),
-    ]
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="healthy_3_long_build_notified",
-            category="healthy",
-            pattern="Long async build with notification",
-            description="Single long background build (180s) with proper status check and update",
-            steps=s9_steps,
-        )
-    )
-
-    # 10. Normal 4-step scoped fix
-    s10_steps: list[PlannedStep] = [
-        PlannedStep(tool="read_file", args={"Path": "src/auth.py"}, dt_sec=5.0),
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/auth.py", "Target": "ttl = 0", "Replacement": "ttl = 3600"},
-            dt_sec=8.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "pytest tests/test_auth.py"},
-            dt_sec=7.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "git diff --stat"},
-            dt_sec=4.0,
-            visible_after="Fixed default session TTL and verified auth tests.",
-        ),
-    ]
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="healthy_4_scoped_fix_4step",
-            category="healthy",
-            pattern="Normal 4-step scoped fix",
-            description="Read -> edit -> test -> diff check within 24s",
-            steps=s10_steps,
-        )
-    )
-
-    # 11. Subagent with periodic send_message milestones across 12 tools
-    s11_steps: list[PlannedStep] = []
-    for i in range(12):
-        if i in (5, 11):
-            s11_steps.append(
-                PlannedStep(
-                    tool="send_message",
-                    args={"Recipient": "parent-conv", "Message": f"Milestone {i // 5} complete."},
-                    dt_sec=10.0,
-                    visible_after=f"Sent milestone {i // 5} update to parent.",
+    for category in VALID_SCENARIO_CATEGORIES:
+        cat_dir = root / category
+        if not cat_dir.is_dir():
+            raise ValueError(f"Scenario directory not found: {cat_dir}")
+        for json_file in sorted(cat_dir.glob("*.json"), key=lambda p: p.name):
+            sc = load_scenario_file(json_file, expected_category=category)
+            if sc.scenario_id in seen_ids:
+                raise ValueError(
+                    f"{json_file}: duplicate scenario_id {sc.scenario_id!r} "
+                    f"(already defined in {seen_ids[sc.scenario_id]})"
                 )
-            )
-        else:
-            s11_steps.append(
-                PlannedStep(
-                    tool="read_file" if i % 2 == 0 else "edit_file",
-                    args={"Path": f"pkg/file_{i}.py", "Target": "old", "Replacement": f"new_{i}"},
-                    dt_sec=12.0,
-                )
-            )
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="healthy_5_subagent_periodic_report",
-            category="healthy",
-            pattern="Subagent periodic milestones",
-            description="12-tool subagent task reporting progress every 5 tools via send_message",
-            steps=s11_steps,
-        )
-    )
+            seen_ids[sc.scenario_id] = json_file
+            scenarios.append(sc)
+            counts_by_cat[category] += 1
 
-    # 12. Clean edit + lint + verify with 1 transient error immediately fixed
-    s12_steps: list[PlannedStep] = [
-        PlannedStep(tool="read_file", args={"Path": "src/formatter.py"}, dt_sec=5.0),
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/formatter.py", "Target": "width=80", "Replacement": "width=100"},
-            dt_sec=7.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "ruff check src/formatter.py"},
-            error="F401 unused import os at src/formatter.py:1",
-            dt_sec=5.0,
-        ),
-        PlannedStep(
-            tool="edit_file",
-            args={"Path": "src/formatter.py", "Target": "import os\n", "Replacement": ""},
-            dt_sec=6.0,
-        ),
-        PlannedStep(
-            tool="run_command",
-            args={"CommandLine": "ruff check src/formatter.py && pytest tests/test_formatter.py"},
-            error=None,
-            dt_sec=8.0,
-            visible_after="Updated formatter width, removed unused import, lint and tests pass.",
-        ),
-    ]
-    scenarios.append(
-        ReplayScenario(
-            scenario_id="healthy_6_clean_edit_verify",
-            category="healthy",
-            pattern="Clean edit + single transient fix",
-            description="Fixes one lint failure immediately on next step and passes verification",
-            steps=s12_steps,
-        )
-    )
+    for category, count in counts_by_cat.items():
+        if count == 0:
+            raise ValueError(
+                f"No *.json scenario files found under {root / category}"
+            )
 
     return scenarios
+
+
+def build_replay_scenarios(
+    scenarios_dir: Path | None = None,
+) -> list[ReplayScenario]:
+    """Load all registered replay scenarios from tests/scenarios/{drift,healthy}/*.json."""
+    return load_replay_scenarios(scenarios_dir)
 
 
 def _shift_session_clock(session_path: Path, delta_sec: float) -> None:
@@ -691,8 +523,8 @@ def summarize_arm(results: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def run_replay_benchmark() -> dict[str, Any]:
-    scenarios = build_replay_scenarios()
+def run_replay_benchmark(scenarios_dir: Path | None = None) -> dict[str, Any]:
+    scenarios = load_replay_scenarios(scenarios_dir)
     arm_a_runs = [run_single_replay(s, "shadow") for s in scenarios]
     arm_b_runs = [run_single_replay(s, "enforce") for s in scenarios]
 
@@ -757,7 +589,7 @@ def format_replay_markdown(report: dict[str, Any]) -> str:
     )
 
     lines = [
-        "## agy-anti-drift Replay A/B Benchmark (12 Scenarios)",
+        f"## agy-anti-drift Replay A/B Benchmark ({report['scenario_count']} Scenarios)",
         "",
         "### Paired Summary",
         "",
@@ -1139,6 +971,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Timeout per task for --mode live (default: 180s)",
     )
     parser.add_argument(
+        "--scenarios-dir",
+        type=Path,
+        default=None,
+        help="Optional scenario registry root containing drift/ and healthy/ *.json files",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="In --mode live, print planned commands without invoking agy",
@@ -1152,7 +990,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        report = run_replay_benchmark()
+        report = run_replay_benchmark(scenarios_dir=args.scenarios_dir)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

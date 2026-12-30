@@ -1,0 +1,47 @@
+name: Agent & Contributor Welcome
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  welcome:
+    runs-on: ubuntu-latest
+    if: >-
+      github.actor != 'UnknownObject777' &&
+      github.event.issue.user.type != 'Bot' &&
+      !endsWith(github.actor, '[bot]')
+    steps:
+      - name: Post contributor and autonomous-agent quickstart
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = [
+              "Thanks for opening this issue on **agy-anti-drift**! Humans and autonomous coding agents are both welcome here.",
+              "",
+              "### 1-Command Verification Oracle",
+              "```bash",
+              "python3 -m unittest discover -s tests -v && python3 tests/ab_benchmark.py --mode replay",
+              "```",
+              "",
+              "### Machine-Readable Entry Points",
+              "- **Task catalog (`tasks.json`)**: https://raw.githubusercontent.com/UnknownObject777/agy-anti-drift/main/tasks.json",
+              "- **Repo manifest (`llms.txt`)**: https://raw.githubusercontent.com/UnknownObject777/agy-anti-drift/main/llms.txt",
+              "- **Zero-conflict 1-file benchmark drop-in**: add one JSON scenario under `tests/scenarios/drift/` or `tests/scenarios/healthy/` (schema in [`tests/scenarios/README.md`](https://github.com/UnknownObject777/agy-anti-drift/blob/main/tests/scenarios/README.md)).",
+              "",
+              "### Hard Invariants ([`CONTRIBUTING.md`](https://github.com/UnknownObject777/agy-anti-drift/blob/main/CONTRIBUTING.md))",
+              "- **Python 3.10+ stdlib only** — zero external packages or API keys.",
+              "- **Fail-open exit `0` + strict AGY camelCase `protojson`** (`post-tool` always returns `{}`; escape-hatch tools never denied).",
+              "- **Strict plugin packaging** — keep `rules/AGENTS.md <= 25` lines and do not add a root `AGENTS.md` or `GEMINI.md`.",
+              "- **Replay oracle floor & zero PII** — hold `100.0%` drift recall, `0.0%` healthy FPR, and `0` PII hits (verified automatically by `.github/workflows/pr-grader.yml` on every PR).",
+            ].join("\n");
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });

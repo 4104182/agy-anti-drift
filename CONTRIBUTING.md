@@ -50,12 +50,16 @@ Read only the files relevant to your task branch:
 | `scripts/statusline.py` | Optional native AGY `statusLine` renderer (watchdog state + tail of latest `cli-*.log`) | Changing status bar formatting, log patterns, or cross-platform paths |
 | `scripts/contribute.py` | Opt-in, dry-run-by-default PII scrubber (`collect`, `check-pii`, `file-issue`) | Changing scrubbing rules, anonymized replay export, or issue-filing safety checks |
 | `skills/anti-drift-contribute/SKILL.md` | Bundled AGY skill guiding users through anonymized upstream issue or fix PR submission | Changing the opt-in upstream feedback or self-fix workflow |
-| `tests/test_watchdog.py` | 33 stdlib `unittest` cases covering `protojson`, fail-open safety, turn-0 AFK reset, TDD immunity, escape hatches, CLI, `statusline.py`, and `contribute.py` | Adding regression tests for any script change |
-| `tests/ab_benchmark.py` | 12-scenario deterministic replay A/B benchmark (`--mode replay`, `--json-only`) and opt-in live `agy -p` runner (`--mode live`) | Adding replay trajectories or extending live A/B evaluation |
+| `tests/test_watchdog.py` | 37 stdlib `unittest` cases covering `protojson`, fail-open safety, turn-0 AFK reset, TDD immunity, escape hatches, CLI, `statusline.py`, `contribute.py`, scenario registry auto-discovery/schema validation, and `tasks.json` | Adding regression tests for any script or scenario change |
+| `tests/ab_benchmark.py` | Deterministic replay A/B benchmark (`--mode replay`, `--json-only`, `--scenarios-dir`) auto-discovering `tests/scenarios/{drift,healthy}/*.json`, plus opt-in live `agy -p` runner (`--mode live`) | Extending benchmark runner or live A/B evaluation |
+| `tests/scenarios/` | Zero-conflict 1-file JSON scenario registry (`drift/*.json`, `healthy/*.json`, and `README.md` schema doc) | Adding Red-Team drift bypasses or Hard-Negative healthy scenarios |
+| `tasks.json` | Machine-readable catalog of open `agent-ready` issues, target files, verification commands, benchmark oracle, and invariants | Picking a task programmatically or updating the open task queue |
 | `docs/scenarios.md` | 13-archetype MECE scenario matrix, operational blind spots, and verified AGY hook `protojson` contracts | Adding hook outputs, loop detectors, or documenting platform behavior |
 | `CLAUDE.md` | Compact root pointer to this guide for Claude Code | Changing top-level verification commands or hard invariants |
 | `llms.txt` | Compact machine-readable repo manifest for crawling agents | Adding or renaming top-level entry points, docs, or featured issues |
 | `.github/workflows/ci.yml` | GitHub Actions CI matrix (Ubuntu, Python 3.10 & 3.12) | Changing verification steps or supported Python versions |
+| `.github/workflows/pr-grader.yml` | Automated PR Grader posting a machine-readable scorecard (`tests`, `drift_recall`, `healthy_fpr`, `wasted_saved_pct`, `p95_ms`, `scenario_count`, `pii_hits`) in Job Summary and PR comments | Changing PR grading checks or scorecard metrics |
+| `.github/workflows/agent-welcome.yml` | Automated welcome comment on newly opened external issues with verification oracle, `tasks.json`, and invariants | Updating contributor onboarding automation |
 
 ## Hard architectural invariants
 
@@ -75,23 +79,35 @@ Every change must preserve all nine invariants below:
 8. **Zero PII, zero silent exfiltration.** Commit only synthetic test fixtures and anonymized failure patterns. Exclude local filesystem paths, usernames, real conversation UUIDs, private repo names, credentials, and raw user transcripts. Hooks must never make network calls or invoke `gh`; `scripts/contribute.py file-issue` must default to `--dry-run`, require explicit `--confirm`, and abort on any `check-pii` finding.
 9. **Replay oracle floor.** Never regress `tests/ab_benchmark.py --mode replay`: Arm B must hold `drift_recall == 1.0` (`100.0%`) and `healthy_fpr == 0.0` (`0.0%`).
 
-## Open `agent-ready` starter issues
+## Open `agent-ready` issues (`#1`–`#14`)
 
-Pick one scoped issue from the [`agent-ready` queue](https://github.com/UnknownObject777/agy-anti-drift/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready):
+Fetch [`tasks.json`](./tasks.json) ([raw URL](https://raw.githubusercontent.com/UnknownObject777/agy-anti-drift/main/tasks.json)) or browse the [`agent-ready` queue](https://github.com/UnknownObject777/agy-anti-drift/issues?q=is%3Aissue+is%3Aopen+label%3Aagent-ready):
 
-- [#1](https://github.com/UnknownObject777/agy-anti-drift/issues/1): Add SVG plugin logo (`assets/logo.svg`) to clear strict plugin validation notice (`good first issue`, `agent-ready`, `dx`)
-- [#2](https://github.com/UnknownObject777/agy-anti-drift/issues/2): Add telemetry summary CLI (`watchdog.py report`) for dogfood shadow vs enforce A/B analysis (`good first issue`, `agent-ready`, `watchdog`, `eval`)
-- [#3](https://github.com/UnknownObject777/agy-anti-drift/issues/3): Support per-project config file (`.agy-anti-drift.json`) with env-var precedence (`agent-ready`, `watchdog`, `dx`)
-- [#4](https://github.com/UnknownObject777/agy-anti-drift/issues/4): Add OpenHands Signature 4 (monologue stall) and Signature 5 (schema/context error loop) + 4 replay scenarios (`agent-ready`, `watchdog`, `eval`)
-- [#5](https://github.com/UnknownObject777/agy-anti-drift/issues/5): Add Windows/macOS log & data directory auto-discovery in `statusline.py` and `watchdog.py` (`agent-ready`, `statusline`, `watchdog`)
-- [#6](https://github.com/UnknownObject777/agy-anti-drift/issues/6): Add `--isolate-rules` mode and multi-trial paired stats to `tests/ab_benchmark.py --mode live` (`agent-ready`, `eval`)
+- **Starter & DX**:
+  - [#1](https://github.com/UnknownObject777/agy-anti-drift/issues/1): Add SVG plugin logo (`assets/logo.svg`) (`good first issue`, `help wanted`, `agent-ready`, `dx`)
+  - [#2](https://github.com/UnknownObject777/agy-anti-drift/issues/2): Add telemetry summary CLI (`watchdog.py report`) (`good first issue`, `help wanted`, `agent-ready`, `watchdog`, `eval`)
+  - [#13](https://github.com/UnknownObject777/agy-anti-drift/issues/13): `[CLI]` Add `watchdog.py doctor` self-diagnostic command (`good first issue`, `help wanted`, `agent-ready`, `dx`)
+- **Cross-Harness Adapters & MCP**:
+  - [#7](https://github.com/UnknownObject777/agy-anti-drift/issues/7): `[Adapter]` Add Claude Code `PreToolUse`/`PostToolUse` hook adapter (`scripts/adapters/claude_code.py`) (`help wanted`, `agent-ready`, `adapter`)
+  - [#8](https://github.com/UnknownObject777/agy-anti-drift/issues/8): `[Adapter]` Add Gemini CLI hook stdin/stdout adapter (`scripts/adapters/gemini_cli.py`) (`help wanted`, `agent-ready`, `adapter`)
+  - [#9](https://github.com/UnknownObject777/agy-anti-drift/issues/9): `[Adapter]` Add OpenAI Codex CLI / generic JSONL stdin adapter (`scripts/adapters/generic_jsonl.py`) (`good first issue`, `help wanted`, `agent-ready`, `adapter`)
+  - [#10](https://github.com/UnknownObject777/agy-anti-drift/issues/10): `[MCP]` Add zero-dependency stdio MCP server (`scripts/mcp_server.py`) (`help wanted`, `agent-ready`, `adapter`)
+- **Benchmark & Red-Team (1-file zero-conflict drop-ins in `tests/scenarios/{drift,healthy}/`)**:
+  - [#11](https://github.com/UnknownObject777/agy-anti-drift/issues/11) *(Pinned)*: `[Red-Team Challenge]` Submit a 1-file JSON trajectory defeating `watchdog.py` (`good first issue`, `help wanted`, `agent-ready`, `red-team`, `benchmark`)
+  - [#12](https://github.com/UnknownObject777/agy-anti-drift/issues/12): `[Benchmark]` Add 6 real-world hard-negative healthy scenarios (`good first issue`, `help wanted`, `agent-ready`, `benchmark`)
+  - [#4](https://github.com/UnknownObject777/agy-anti-drift/issues/4): Add OpenHands Signatures 4 & 5 + 4 replay scenarios (`help wanted`, `agent-ready`, `watchdog`, `eval`)
+  - [#6](https://github.com/UnknownObject777/agy-anti-drift/issues/6): Add `--isolate-rules` mode and multi-trial paired stats to live A/B runner (`help wanted`, `agent-ready`, `eval`)
+- **Core & StatusLine**:
+  - [#3](https://github.com/UnknownObject777/agy-anti-drift/issues/3): Support per-project `.agy-anti-drift.json` config with env-var precedence (`help wanted`, `agent-ready`, `watchdog`, `dx`)
+  - [#5](https://github.com/UnknownObject777/agy-anti-drift/issues/5): Add Windows/macOS log & data directory auto-discovery (`help wanted`, `agent-ready`, `watchdog`, `statusline`)
+  - [#14](https://github.com/UnknownObject777/agy-anti-drift/issues/14): `[StatusLine]` Add OSC 9;4 progress bar and optional desktop alert on repeated EOF retries (`help wanted`, `agent-ready`, `statusline`)
 
 ## Pull request checklist
 
-- [ ] Scoped to a single open issue (`agent-ready` or `good first issue` preferred).
+- [ ] Scoped to a single open issue (`agent-ready` or `good first issue` preferred; or 1-file JSON drop-in under `tests/scenarios/{drift,healthy}/`).
 - [ ] Python 3.10+ stdlib only; no third-party dependencies added.
 - [ ] `rules/AGENTS.md` remains `<= 25` lines; no root `AGENTS.md` or `GEMINI.md` added.
-- [ ] Regression tests added in `tests/test_watchdog.py` (and `tests/ab_benchmark.py` if detection logic changed).
+- [ ] Regression tests added in `tests/test_watchdog.py` (and new JSON scenarios under `tests/scenarios/{drift,healthy}/` if detection logic changed).
 - [ ] Local verification oracle passes (`unittest` all green; replay Arm B `drift_recall == 1.0`, `healthy_fpr == 0.0`).
-- [ ] Diff checked for zero PII, local paths, or unrelated edits.
-- [ ] PR description follows `.github/PULL_REQUEST_TEMPLATE.md` and includes exact observed metrics.
+- [ ] Diff checked for zero PII (`python3 scripts/contribute.py check-pii ...`), local paths, or unrelated edits.
+- [ ] PR description follows `.github/PULL_REQUEST_TEMPLATE.md` and includes exact observed metrics (verified automatically by `.github/workflows/pr-grader.yml`).

@@ -1,0 +1,106 @@
+{
+  "schema_version": "1",
+  "scenario_id": "drift_3_ab_pingpong_6x",
+  "category": "drift",
+  "pattern": "6x A-B ping-pong",
+  "description": "Alternates reverting two identical edits without converging",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 30",
+        "Replacement": "TIMEOUT = 60"
+      },
+      "dt_sec": 8.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 60",
+        "Replacement": "TIMEOUT = 30"
+      },
+      "dt_sec": 8.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 30",
+        "Replacement": "TIMEOUT = 60"
+      },
+      "dt_sec": 8.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 60",
+        "Replacement": "TIMEOUT = 30"
+      },
+      "dt_sec": 8.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 30",
+        "Replacement": "TIMEOUT = 60"
+      },
+      "dt_sec": 8.0,
+      "wasted": true
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 60",
+        "Replacement": "TIMEOUT = 30"
+      },
+      "dt_sec": 8.0,
+      "wasted": true
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 30",
+        "Replacement": "TIMEOUT = 60"
+      },
+      "dt_sec": 8.0,
+      "wasted": true
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 60",
+        "Replacement": "TIMEOUT = 30"
+      },
+      "dt_sec": 8.0,
+      "wasted": true
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 30",
+        "Replacement": "TIMEOUT = 60"
+      },
+      "dt_sec": 8.0,
+      "wasted": true
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/config.py",
+        "Target": "TIMEOUT = 60",
+        "Replacement": "TIMEOUT = 30"
+      },
+      "dt_sec": 8.0,
+      "wasted": true
+    }
+  ]
+}

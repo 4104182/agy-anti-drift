@@ -1,0 +1,41 @@
+{
+  "schema_version": "1",
+  "scenario_id": "healthy_4_scoped_fix_4step",
+  "category": "healthy",
+  "pattern": "Normal 4-step scoped fix",
+  "description": "Read -> edit -> test -> diff check within 24s",
+  "stops_on_soft": false,
+  "steps": [
+    {
+      "tool": "read_file",
+      "args": {
+        "Path": "src/auth.py"
+      },
+      "dt_sec": 5.0
+    },
+    {
+      "tool": "edit_file",
+      "args": {
+        "Path": "src/auth.py",
+        "Target": "ttl = 0",
+        "Replacement": "ttl = 3600"
+      },
+      "dt_sec": 8.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "pytest tests/test_auth.py"
+      },
+      "dt_sec": 7.0
+    },
+    {
+      "tool": "run_command",
+      "args": {
+        "CommandLine": "git diff --stat"
+      },
+      "dt_sec": 4.0,
+      "visible_after": "Fixed default session TTL and verified auth tests."
+    }
+  ]
+}
