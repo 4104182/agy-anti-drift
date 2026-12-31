@@ -289,7 +289,7 @@ def render_statusline(payload, now):
             info.append(f"subagents:{running_subs}")
 
     task_count = payload.get("task_count")
-    if isinstance(task_count, int) and task_count > 0:
+    if isinstance(task_count, int) and not isinstance(task_count, bool) and task_count > 0:
         info.append(f"tasks:{task_count}")
 
     if mode == "shadow":
