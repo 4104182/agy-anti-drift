@@ -1146,6 +1146,16 @@ class TestStatusline(WatchdogTestBase):
                 p = self._run_statusline(bad, fake_home)
                 self.assertEqual(p.returncode, 0, p.stderr)
 
+    def test_bool_task_count_ignored(self) -> None:
+        fake_home = self.tmp_path / "fake_home_bool"
+        fake_home.mkdir(parents=True, exist_ok=True)
+        res_bool = self._run_statusline(json.dumps({"task_count": True}), fake_home)
+        self.assertEqual(res_bool.returncode, 0)
+        self.assertNotIn("tasks:", res_bool.stdout)
+        res_int = self._run_statusline(json.dumps({"task_count": 3}), fake_home)
+        self.assertEqual(res_int.returncode, 0)
+        self.assertIn("tasks:3", res_int.stdout)
+
 
 class TestABBenchmarkCLI(WatchdogTestBase):
     """Verify ab_benchmark.py JSON scenario auto-discovery, schema validation, and CLI."""
