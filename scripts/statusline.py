@@ -38,6 +38,10 @@ DEADLINE_RE = re.compile(
 )
 
 
+def _reject_json_constant(value):
+    raise ValueError(f"non-finite JSON constant: {value}")
+
+
 def _env_float(name, default):
     raw = os.environ.get(name, "").strip()
     if not raw:
@@ -102,7 +106,7 @@ def load_session_state(state_dir, conv_id):
         return {}
     try:
         with open(spath, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = json.load(fh, parse_constant=_reject_json_constant)
         return data if isinstance(data, dict) else {}
     except Exception:
         return {}
@@ -311,7 +315,7 @@ def render_statusline(payload, now):
 def main():
     try:
         raw = sys.stdin.read()
-        payload = json.loads(raw) if raw and raw.strip() else {}
+        payload = json.loads(raw, parse_constant=_reject_json_constant) if raw and raw.strip() else {}
         if not isinstance(payload, dict):
             payload = {}
         line = render_statusline(payload, time.time())

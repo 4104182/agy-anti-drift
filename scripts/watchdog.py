@@ -76,6 +76,10 @@ WS_RE = re.compile(r"\s+")
 SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
+def _reject_json_constant(value):
+    raise ValueError(f"non-finite JSON constant: {value}")
+
+
 def _env_int(name, default, minimum=0):
     raw = os.environ.get(name, "").strip()
     if not raw:
@@ -173,7 +177,7 @@ def load_state(path, now):
         return base
     try:
         with open(path, "r", encoding="utf-8") as fh:
-            loaded = json.load(fh)
+            loaded = json.load(fh, parse_constant=_reject_json_constant)
         if not isinstance(loaded, dict):
             return base
     except Exception:
@@ -277,7 +281,7 @@ def _canonicalize(obj):
         s = obj.strip()
         if (s.startswith("{") and s.endswith("}")) or (s.startswith("[") and s.endswith("]")):
             try:
-                parsed = json.loads(s)
+                parsed = json.loads(s, parse_constant=_reject_json_constant)
                 if isinstance(parsed, (dict, list)):
                     return _canonicalize(parsed)
             except Exception:
@@ -412,7 +416,7 @@ def scan_transcript_timestamps(transcript_path):
     last_idx = len(lines) - 1
     for idx, line in enumerate(lines):
         try:
-            obj = json.loads(line)
+            obj = json.loads(line, parse_constant=_reject_json_constant)
         except Exception:
             continue
         if not isinstance(obj, dict):
@@ -819,7 +823,7 @@ def cmd_status(argv, state_dir, mode, now):
         for _, stem, fp in entries:
             try:
                 with open(fp, "r", encoding="utf-8") as fh:
-                    st = json.load(fh)
+                    st = json.load(fh, parse_constant=_reject_json_constant)
                 if not isinstance(st, dict):
                     continue
                 last_vis = float(st.get("last_visible_ts") or now)
@@ -927,7 +931,7 @@ def cmd_report(argv, state_dir, now):
                 if not raw.strip():
                     continue
                 try:
-                    row = json.loads(raw.decode("utf-8"))
+                    row = json.loads(raw.decode("utf-8"), parse_constant=_reject_json_constant)
                     if not isinstance(row, dict):
                         raise ValueError("expected an object")
                     ts, event, mode, conv = (row.get(k) for k in (
@@ -1023,7 +1027,7 @@ def _read_stdin_json():
     raw = sys.stdin.read()
     if not raw or not raw.strip():
         return {}
-    parsed = json.loads(raw)
+    parsed = json.loads(raw, parse_constant=_reject_json_constant)
     return parsed if isinstance(parsed, dict) else {}
 
 

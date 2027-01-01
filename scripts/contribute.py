@@ -146,6 +146,10 @@ PII_PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
 ]
 
 
+def _reject_json_constant(value):
+    raise ValueError(f"non-finite JSON constant: {value}")
+
+
 def get_state_dir(override: str | None = None) -> str:
     if override and override.strip():
         return os.path.expanduser(override.strip())
@@ -261,7 +265,7 @@ def scan_pii(text: str, *, extra_usernames: list[str] | None = None) -> list[dic
 def _read_plugin_version() -> str:
     plugin_json = pathlib.Path(__file__).resolve().parent.parent / "plugin.json"
     try:
-        data = json.loads(plugin_json.read_text(encoding="utf-8"))
+        data = json.loads(plugin_json.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
         ver = data.get("version")
         return str(ver) if ver else "unknown"
     except Exception:
@@ -321,7 +325,7 @@ def _load_telemetry_events(state_dir: str, raw_conv_id: str | None, limit: int =
         if not line:
             continue
         try:
-            obj = json.loads(line)
+            obj = json.loads(line, parse_constant=_reject_json_constant)
         except Exception:
             continue
         if not isinstance(obj, dict):
@@ -355,7 +359,7 @@ def build_incident_bundle(
     state: dict[str, Any] = {}
     if session_file is not None:
         try:
-            loaded = json.loads(session_file.read_text(encoding="utf-8"))
+            loaded = json.loads(session_file.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
             if isinstance(loaded, dict):
                 state = loaded
         except Exception:
@@ -654,7 +658,7 @@ def cmd_file_issue(args: argparse.Namespace) -> int:
         return 1
 
     gh_cmd[0] = gh_bin
-    proc = subprocess.run(gh_cmd, text=True, capture_output=True)
+    proc = subprocess.run(gh_cmd, text=True, capture_output=True, timeout=60)
     if proc.stdout:
         sys.stdout.write(proc.stdout)
     if proc.stderr:
