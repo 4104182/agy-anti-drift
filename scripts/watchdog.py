@@ -195,7 +195,7 @@ def load_state(path, now):
 def save_state(path, state):
     parent = os.path.dirname(path)
     os.makedirs(parent, exist_ok=True)
-    payload = json.dumps(state, separators=(",", ":"), ensure_ascii=False)
+    payload = json.dumps(state, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     tmp_path = os.path.join(parent, f".wd_{os.getpid()}_{time.time_ns()}.tmp")
     try:
         fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -236,7 +236,7 @@ def append_telemetry(
             "silent_sec": round(max(0.0, silent_sec), 2),
         }
         with open(tpath, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n")
+            fh.write(json.dumps(record, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n")
     except Exception:
         pass
 
@@ -292,7 +292,7 @@ def _canonicalize(obj):
 
 def hash_args(args):
     canon = _canonicalize(args)
-    raw = json.dumps(canon, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    raw = json.dumps(canon, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(raw.encode("utf-8", errors="ignore")).hexdigest()[:16]
 
 
@@ -302,7 +302,7 @@ def hash_error(err):
     if isinstance(err, str):
         text = err.strip()
     elif isinstance(err, (dict, list)):
-        text = json.dumps(_canonicalize(err), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        text = json.dumps(_canonicalize(err), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     else:
         text = str(err).strip()
     if not text:
@@ -990,7 +990,7 @@ def cmd_report(argv, state_dir, now):
         },
     }
     if args.json:
-        sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
         return 0
 
     def markdown_label(value):
@@ -1040,11 +1040,11 @@ def main():
 
         if subcmd == "status":
             result = cmd_status(sys.argv[2:], state_dir, mode, now)
-            sys.stdout.write(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+            sys.stdout.write(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
             return 0
         if subcmd == "reset":
             result = cmd_reset(sys.argv[2:], state_dir)
-            sys.stdout.write(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+            sys.stdout.write(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
             return 0
 
         if subcmd == "report":
@@ -1064,7 +1064,7 @@ def main():
         else:
             out = {}
 
-        sys.stdout.write(json.dumps(out, separators=(",", ":"), ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps(out, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n")
         return 0
     except Exception:
         sys.stdout.write("{}\n")

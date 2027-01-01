@@ -114,6 +114,20 @@ class C1AstGuardTests(unittest.TestCase):
                         violations.append(f"{rel}:{node.lineno} {name}(shell=True)")
         self.assertEqual(violations, [], f"Dangerous constructs found: {violations}")
 
+    def test_all_active_json_dumps_require_allow_nan_false(self):
+        violations = []
+        for rel in _active_python_files():
+            tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"), filename=rel)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                name = _dotted_name(node.func)
+                if name in ("json.dumps", "json.dump"):
+                    allow_nan = _keyword_value(node, "allow_nan")
+                    if not (isinstance(allow_nan, ast.Constant) and allow_nan.value is False):
+                        violations.append(f"{rel}:{node.lineno} {name}")
+        self.assertEqual(violations, [], f"json.dump/dumps without allow_nan=False: {violations}")
+
     def test_reject_json_constant_behavior(self):
         def _reject(value):
             raise ValueError(f"non-finite JSON constant: {value}")
@@ -126,3 +140,4 @@ class C1AstGuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
