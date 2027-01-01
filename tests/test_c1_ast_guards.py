@@ -114,6 +114,20 @@ class C1AstGuardTests(unittest.TestCase):
                         violations.append(f"{rel}:{node.lineno} {name}(shell=True)")
         self.assertEqual(violations, [], f"Dangerous constructs found: {violations}")
 
+    def test_all_active_json_dumps_require_allow_nan_false(self):
+        violations = []
+        for rel in _active_python_files():
+            tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"), filename=rel)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                name = _dotted_name(node.func)
+                if name in ("json.dumps", "json.dump"):
+                    allow_nan = _keyword_value(node, "allow_nan")
+                    if not (isinstance(allow_nan, ast.Constant) and allow_nan.value is False):
+                        violations.append(f"{rel}:{node.lineno} {name}")
+        self.assertEqual(violations, [], f"json.dump/dumps without allow_nan=False: {violations}")
+
     def test_reject_json_constant_behavior(self):
         def _reject(value):
             raise ValueError(f"non-finite JSON constant: {value}")
@@ -127,22 +141,3 @@ class C1AstGuardTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-
-def test_json_dump_calls_disallow_nan() -> None:
-    violations = []
-    for path in sorted((Path(__file__).resolve().parent.parent / "scripts").glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "json"
-                and node.func.attr in ("dump", "dumps")
-            ):
-                kws = {k.arg: k.value for k in node.keywords if k.arg is not None}
-                if "allow_nan" not in kws or not (
-                    isinstance(kws["allow_nan"], ast.Constant) and kws["allow_nan"].value is False
-                ):
-                    violations.append(f"{path.name}:{node.lineno}: json.{node.func.attr}")
-    assert violations == [], f"Missing allow_nan=False: {violations}"
