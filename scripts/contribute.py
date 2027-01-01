@@ -526,7 +526,7 @@ def format_incident_markdown(bundle: dict[str, Any]) -> str:
             "## Anonymized replay skeleton",
             "",
             "```json",
-            json.dumps(bundle["replay_skeleton"], indent=2),
+            json.dumps(bundle["replay_skeleton"], indent=2, allow_nan=False),
             "```",
             "",
             "---",
@@ -544,7 +544,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
         kind=args.kind,
     )
     if args.json:
-        rendered = scrub_text(json.dumps(bundle, indent=2, ensure_ascii=False)) + "\n"
+        rendered = scrub_text(json.dumps(bundle, indent=2, ensure_ascii=False, allow_nan=False)) + "\n"
     else:
         rendered = bundle["scrubbed_body"]
 
@@ -578,7 +578,7 @@ def cmd_check_pii(args: argparse.Namespace) -> int:
             "finding_count": len(findings),
             "findings": findings,
         }
-        sys.stdout.write(json.dumps(payload, indent=2) + "\n")
+        sys.stdout.write(json.dumps(payload, indent=2, allow_nan=False) + "\n")
     else:
         if not findings:
             sys.stdout.write(f"PII check passed: 0 findings in {source_label}\n")
